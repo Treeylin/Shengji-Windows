@@ -1,0 +1,28 @@
+ALTER TABLE jobs ADD COLUMN progress REAL;
+ALTER TABLE jobs ADD COLUMN error_json TEXT;
+ALTER TABLE jobs ADD COLUMN created_at TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN can_cancel INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE jobs ADD COLUMN base_doc_id TEXT;
+ALTER TABLE outbox ADD COLUMN meeting_id TEXT;
+ALTER TABLE outbox ADD COLUMN job_id TEXT;
+ALTER TABLE outbox ADD COLUMN attempt INTEGER;
+ALTER TABLE evidence ADD COLUMN kind TEXT NOT NULL DEFAULT 'T';
+ALTER TABLE evidence ADD COLUMN ordinal INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN result_json TEXT;
+ALTER TABLE requests ADD COLUMN updated_at TEXT;
+ALTER TABLE assets ADD COLUMN reason TEXT;
+ALTER TABLE assets ADD COLUMN updated_at TEXT;
+ALTER TABLE minutes ADD COLUMN source_hash TEXT;
+ALTER TABLE minutes ADD COLUMN skill_id TEXT;
+ALTER TABLE minutes ADD COLUMN owner_review_json TEXT NOT NULL DEFAULT '[]';
+CREATE TABLE IF NOT EXISTS undo_tokens(token TEXT PRIMARY KEY,meeting_id TEXT NOT NULL,entry_id TEXT NOT NULL,payload_json TEXT NOT NULL,expires_at TEXT NOT NULL,used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS text_previews(token TEXT PRIMARY KEY,version_id TEXT NOT NULL,base_revision INTEGER NOT NULL,search TEXT NOT NULL,replacement TEXT NOT NULL,case_sensitive INTEGER NOT NULL,whole_words INTEGER NOT NULL,segment_id TEXT,created_at TEXT NOT NULL,requested_by TEXT);
+CREATE TABLE IF NOT EXISTS text_reviews(id TEXT PRIMARY KEY,doc_id TEXT NOT NULL,segment_id TEXT NOT NULL,kind TEXT NOT NULL,original TEXT NOT NULL,candidate TEXT NOT NULL,choice TEXT NOT NULL DEFAULT 'pending',payload_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS import_previews(token TEXT PRIMARY KEY,source_dir TEXT NOT NULL,created_at TEXT NOT NULL,report_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS archive_previews(token TEXT PRIMARY KEY,meeting_id TEXT NOT NULL,created_at TEXT NOT NULL,payload_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS title_jobs(meeting_id TEXT PRIMARY KEY,started_at TEXT NOT NULL,base_revision INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS review_by_doc ON text_reviews(doc_id,segment_id,choice);
+CREATE INDEX IF NOT EXISTS outbox_type ON outbox(type);
+PRAGMA user_version=2;
+

@@ -1,0 +1,28 @@
+/target
+/node_modules
+**/node_modules
+**/dist
+/fixtures/tmp
+/_qa_labs
+/_quarantine
+/_probe
+/_probe_tauri
+/Temp
+*.log
+*.pyc
+__pycache__/
+
+# Source repository excludes: runtime binaries/models, installers, QA data, evidence dumps
+/resources/
+/release-upload-windows-1.0.0/
+/progress/evidence/
+/scripts/*.png
+/scripts/*.json
+/scripts/*.err
+/scripts/*.out
+/SHA256SUMS.txt
+
+# Agent handoff local memory
+AGENT_HANDOFF.md
+AGENT_SESSION_PROMPTS.md
+.agent-handoff/

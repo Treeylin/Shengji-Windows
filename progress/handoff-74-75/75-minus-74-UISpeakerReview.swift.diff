@@ -1,0 +1,13 @@
+--- 74/UISpeakerReview.swift
++++ 75/UISpeakerReview.swift
+@@ -304,6 +304,10 @@
+                 Spacer()
+                 Text(String(format:"相差约 %.2f 秒",abs(pair.delay))).font(.caption).foregroundStyle(.secondary)
+             }
++            if pair.checkOverlap {
++                Text("主句相似。请分别回听，两轨有不同内容或插话时保留两条。")
++                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
++            }
+             line(pair.id,title:"麦克风")
+             line(pair.remote,title:"会议声音")
+             if folding?.id == pair.id {

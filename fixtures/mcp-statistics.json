@@ -1,0 +1,21 @@
+{
+ "timezone": "Asia/Shanghai",
+ "totals": {
+  "meetings": 1,
+  "duration_seconds": 28,
+  "with_transcript": 1,
+  "with_summary": 1
+ },
+ "by_source": {
+  "feishu": {
+   "meetings": 1,
+   "duration_seconds": 28
+  }
+ },
+ "by_date": {
+  "2026-12-15": {
+   "meetings": 1,
+   "duration_seconds": 28
+  }
+ }
+}

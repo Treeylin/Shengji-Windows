@@ -1,0 +1,10 @@
+--- 74/SpeechReview.swift
++++ 75/SpeechReview.swift
+@@ -12,6 +12,7 @@
+     let remote: Int
+     let delay: Double
+     var keepMic: Bool = false
++    var checkOverlap: Bool = false
+ }
+ 
+ extension TranscriptSegment {

@@ -1,0 +1,1771 @@
+[
+  {
+    "description": "按标题、来源或时间范围查询会议。from 包含，until 不包含。日期用 YYYY-MM-DD 或 ISO 8601。",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "list_meetings",
+    "inputSchema": {
+      "properties": {
+        "offset": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": []
+    }
+  },
+  {
+    "name": "get_meeting",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "读取单场会议和音轨元数据。",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_meeting_transcript",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "raw": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "description": "分页读取逐字稿，返回原文或校对文字、时间和说话人。",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "description": "预览单场逐字稿批量替换，返回命中数、预览及替换用 revision。有 segment_index 时仅预览该段。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "required": [
+        "meeting_id",
+        "search",
+        "replacement"
+      ],
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "case_sensitive": {
+          "type": "boolean"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "segment_index": {
+          "type": "integer"
+        },
+        "whole_words": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "string"
+        }
+      }
+    },
+    "name": "get_transcript_replacement_preview"
+  },
+  {
+    "name": "replace_meeting_transcript_text",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "case_sensitive": {
+          "type": "boolean"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "segment_index": {
+          "type": "integer"
+        },
+        "whole_words": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "search",
+        "replacement",
+        "revision",
+        "confirm"
+      ]
+    },
+    "description": "按预览批量替换单场逐字稿，保留原始稿。"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "confirm"
+      ],
+      "additionalProperties": false
+    },
+    "name": "undo_meeting_transcript_replacement",
+    "description": "撤销该会议在指定转写模型的上一次批量替换。",
+    "annotations": {
+      "destructiveHint": true,
+      "readOnlyHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_meeting_summary",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "description": "读取已生成的纪要，返回 Markdown 和是否过期。",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ]
+    }
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_meeting_timeline",
+    "description": "分页读取截图、手记、重点和时间点。截图返回本地文件路径。"
+  },
+  {
+    "name": "get_meeting_audio",
+    "description": "返回已保存原生音轨的本地 PCM 路径和格式。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "get_meeting_statistics",
+    "description": "统计会议数、总时长、已转写及已生成纪要的数量，并按日期和来源分组。",
+    "inputSchema": {
+      "required": [],
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "until": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "meeting_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "characters_per_meeting": {
+          "type": "integer"
+        },
+        "meeting_ids": {
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "type": "array"
+        },
+        "content": {
+          "enum": [
+            "summary",
+            "transcript",
+            "auto"
+          ],
+          "type": "string"
+        }
+      }
+    },
+    "name": "get_multi_meeting_context",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "读取明确选定的 1–30 场会议，用于在 MCP 客户端归纳跨会议结论、重复行动和未决事项。引用会议 ID 和原时间点。"
+  },
+  {
+    "description": "用声迹当前引擎汇总选定会议，返回中文 Markdown 与可传给 play_meeting_audio 的来源场次、音轨和秒数。外部 API 模式须明确确认发送。",
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": true,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "properties": {
+        "confirm_external": {
+          "type": "boolean"
+        },
+        "meeting_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 30
+        }
+      },
+      "required": [
+        "meeting_ids"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "name": "generate_multi_meeting_summary"
+  },
+  {
+    "inputSchema": {
+      "properties": {},
+      "additionalProperties": false,
+      "type": "object",
+      "required": []
+    },
+    "name": "get_summary_settings",
+    "description": "读取纪要引擎、非敏感接口设置和当前 Skill。",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "description": "设置纪要引擎和外部接口。API Key 在声迹的安全输入框设置。启用远端时明确传 confirm_external。",
+    "name": "set_summary_settings",
+    "inputSchema": {
+      "properties": {
+        "sends_images": {
+          "type": "boolean"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string"
+        },
+        "preset": {
+          "enum": [
+            "local",
+            "bailianFlash",
+            "bailianPlus",
+            "deepSeekFlash",
+            "deepSeekPro",
+            "other"
+          ],
+          "type": "string"
+        },
+        "confirm_external": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "inputSchema": {
+      "required": [],
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "description": "列出纪要 Skill，包括 Markdown 正文。",
+    "name": "list_summary_skills"
+  },
+  {
+    "name": "save_summary_skill",
+    "description": "保存或更新一个纪要 Skill，保存后选用它。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "instructions": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "instructions"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "activate_summary_skill",
+    "description": "选定已有的 Skill。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "delete_summary_skill",
+    "description": "删除未在使用的 Skill。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "description": "分页查询术语及分类。",
+    "inputSchema": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "get_meeting_glossary"
+  },
+  {
+    "description": "向声迹提交术语导入，在声迹审核后生效。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "name": "import_meeting_glossary",
+    "inputSchema": {
+      "properties": {
+        "entries": {
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "type": "object",
+      "required": [
+        "entries"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "rename_meeting",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "meeting_id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      }
+    },
+    "description": "修改已保存录音的标题。"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    },
+    "inputSchema": {
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "seconds",
+        "text"
+      ],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "add_meeting_note",
+    "description": "向已保存会议追加带时间点的文字笔记。"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number"
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "seconds"
+      ],
+      "additionalProperties": false
+    },
+    "description": "向已保存会议追加重点时间标记。",
+    "name": "add_meeting_highlight",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "description": "批量修改一位说话人的显示名称，不采样声纹。",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "rename_meeting_speaker",
+    "inputSchema": {
+      "required": [
+        "meeting_id",
+        "speaker_id",
+        "name"
+      ],
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "speaker_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  {
+    "name": "assign_meeting_speaker",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "segment_index": {
+          "type": "integer"
+        },
+        "speaker_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id",
+        "segment_index",
+        "speaker_id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "description": "修改单段逐字稿的说话人归属。speaker_id 可为 null（待确认）。"
+  },
+  {
+    "description": "转写录音。使用 Qwen 时需 confirm_external=true，将录音发送至阿里云百炼。",
+    "name": "transcribe_meeting",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "confirm_external": {
+          "type": "boolean"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ]
+    }
+  },
+  {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "description": "离线重新识别说话人，保留原录音和逐字稿文件。",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    },
+    "name": "reidentify_meeting_speakers"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "confirm_external": {
+          "type": "boolean"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "name": "generate_meeting_summary",
+    "description": "用声迹当前模型和 Skill 生成并保存单场纪要。外部 API 会收到所需会议资料。",
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": true,
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "archive_meeting",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "description": "归档到声迹设置的 Obsidian 文件夹。沿用原有冲突校验。"
+  },
+  {
+    "inputSchema": {
+      "required": [
+        "meeting_id",
+        "confirm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "delete_meeting",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    },
+    "description": "把已保存的录音移到废纸篓，须显式传 confirm=true。"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "name": "get_live_recording",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "description": "读取声迹窗口的录音状态、时间及标记。"
+  },
+  {
+    "name": "start_recording",
+    "description": "通过打开的声迹开始录音，使用软件内置的音轨自动接入。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "stop_recording",
+    "inputSchema": {
+      "required": [],
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "description": "结束并保存声迹窗口正在进行的录音。"
+  },
+  {
+    "description": "请求当前录音重连会议声音。",
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": false,
+      "openWorldHint": false
+    },
+    "name": "reconnect_recording",
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "description": "给当前录音添加一个重点。",
+    "name": "mark_live_highlight"
+  },
+  {
+    "inputSchema": {
+      "required": [],
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "name": "capture_live_screenshot",
+    "description": "通过声迹的录音截图功能添加图片，遵循 macOS 授权。",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "description": "给当前录音写入一条带当前时间的笔记。",
+    "name": "add_live_note",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "meeting_id",
+        "track"
+      ],
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "track": {
+          "type": "string"
+        }
+      }
+    },
+    "description": "在声迹中播放选定音轨。此操作会发声。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "name": "play_meeting_audio"
+  },
+  {
+    "description": "暂停声迹当前播放。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "required": [],
+      "type": "object",
+      "properties": {}
+    },
+    "name": "pause_meeting_audio",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "import_meeting_audio",
+    "description": "从显式指定的本机音频路径导入录音。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "name": "restore_meeting_transcript",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      }
+    },
+    "description": "恢复指定会议上一版逐字稿。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "description": "列出本机声纹档案的显示名称等元数据。",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "list_voice_profiles",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "required": []
+    }
+  },
+  {
+    "name": "forget_voice_profile",
+    "description": "删除指定声纹档案。",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": true,
+      "readOnlyHint": false
+    },
+    "inputSchema": {
+      "required": [
+        "id",
+        "confirm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "name": "set_post_meeting_mode",
+    "description": "设置会后整理。选择 Qwen 自动转写需 confirm_external=true，后续录音将发送至阿里云百炼。",
+    "inputSchema": {
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "manual",
+            "transcript",
+            "transcriptAndSummary"
+          ],
+          "type": "string"
+        },
+        "transcription_model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "confirm_external": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  {
+    "name": "get_archive_settings",
+    "description": "查看 Obsidian 归档目录和录完后的整理方式。",
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    }
+  },
+  {
+    "name": "set_archive_directory",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    },
+    "description": "设置一个已存在的本机 Obsidian 归档目录。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object",
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      }
+    },
+    "description": "读取会议会后整理任务的阶段和失败原因。",
+    "name": "get_post_meeting_job"
+  },
+  {
+    "description": "重试声迹窗口中该会议失败的会后任务。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "meeting_id"
+      ],
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      }
+    },
+    "name": "retry_post_meeting",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "inputSchema": {
+      "required": [],
+      "properties": {},
+      "type": "object",
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "name": "get_recording_preflight",
+    "description": "获取麦克风和飞书音源的开录前状态。"
+  },
+  {
+    "description": "在声迹里进行约三秒的试收音。",
+    "name": "test_recording_inputs",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "required": [],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "description": "新增或编辑一条术语。传 id 时修改已有术语。",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "standard": {
+          "type": "string"
+        },
+        "confirmed_aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "variants": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "policy": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "standard"
+      ]
+    },
+    "name": "save_glossary_entry",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    }
+  },
+  {
+    "description": "显式确认后删除一条术语。",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "confirm"
+      ],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "remove_glossary_entry",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": true
+    }
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "description": "新增术语分类。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "name": "create_glossary_category"
+  },
+  {
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confirm": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "confirm"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "readOnlyHint": false,
+      "openWorldHint": false
+    },
+    "name": "delete_glossary_category",
+    "description": "确认后移除空的自定义术语分类。"
+  },
+  {
+    "description": "用本地 AI 从当前逐字稿重新生成会议标题。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "name": "rename_meeting_with_ai",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "meeting_id"
+      ],
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "name": "remember_speaker_voice",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "speaker_id": {
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "meeting_id",
+        "speaker_id",
+        "confirm"
+      ]
+    },
+    "description": "明确确认后记住一位已确认姓名的说话人的声音。"
+  },
+  {
+    "description": "明确确认后在声迹开始本人声纹采样。",
+    "name": "start_self_voice_enrollment",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "confirm"
+      ]
+    }
+  },
+  {
+    "name": "cancel_self_voice_enrollment",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "description": "取消本人声纹采样。",
+    "inputSchema": {
+      "required": [],
+      "properties": {},
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "name": "get_self_voice_enrollment",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": true
+    },
+    "description": "读取本人声纹采样状态。"
+  },
+  {
+    "name": "get_meeting_speakers",
+    "description": "读取说话人档案、片段数和声纹匹配状态。",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "通过打开的声迹新增一位说话人。",
+    "name": "add_meeting_speaker"
+  },
+  {
+    "description": "把来源说话人的所有片段合并到目标说话人。",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "target_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "speaker_id": {
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "speaker_id",
+        "target_id"
+      ]
+    },
+    "name": "merge_meeting_speakers",
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "review_speaker_voice_match",
+    "inputSchema": {
+      "required": [
+        "meeting_id",
+        "speaker_id",
+        "accept"
+      ],
+      "properties": {
+        "speaker_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "accept": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "additionalProperties": false
+    },
+    "description": "接受或拒绝当前声纹匹配。",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "proofread_meeting_transcript",
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "description": "按本机术语库校对逐字稿。原始文本保留。",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "model": {
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ]
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": false
+    },
+    "description": "移动声迹当前回听时间，不会启动已暂停播放器。",
+    "inputSchema": {
+      "type": "object",
+      "required": [
+        "seconds"
+      ],
+      "properties": {
+        "seconds": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "name": "seek_meeting_playback"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": true
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "required": [],
+      "type": "object",
+      "properties": {}
+    },
+    "description": "读取录音快捷键及 Carbon 键码。",
+    "name": "get_recording_shortcut"
+  },
+  {
+    "name": "set_recording_shortcut",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "destructiveHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "required": [
+        "key_code",
+        "modifiers"
+      ],
+      "type": "object",
+      "properties": {
+        "modifiers": {
+          "type": "integer"
+        },
+        "key_code": {
+          "type": "integer"
+        }
+      }
+    },
+    "description": "设置全局录音快捷键。修改时需打开声迹以检查按键占用。"
+  },
+  {
+    "inputSchema": {
+      "properties": {},
+      "additionalProperties": false,
+      "required": [],
+      "type": "object"
+    },
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "description": "列出术语库收到的待审核批次。",
+    "name": "list_glossary_imports"
+  }
+]

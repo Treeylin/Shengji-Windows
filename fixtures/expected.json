@@ -1,0 +1,126 @@
+{
+  "id": "05F3AD37-55B5-483B-ABD9-233DEE026541",
+  "title": "新品设计评审",
+  "durationMs": 28000,
+  "segments": [
+    {
+      "start": 0,
+      "end": 2.25,
+      "speakerID": "a",
+      "text": "先看一下音箱的三款配色。",
+      "track": "meeting"
+    },
+    {
+      "start": 2.45,
+      "end": 4.4,
+      "speakerID": "b",
+      "text": "中间这款，看着更柔和。",
+      "track": "microphone"
+    },
+    {
+      "start": 5,
+      "end": 7.36,
+      "speakerID": "a",
+      "text": "外壳就用这款暖白色。",
+      "track": "meeting"
+    },
+    {
+      "start": 8,
+      "end": 11.34,
+      "speakerID": "a",
+      "text": "夜间模式下，指示灯亮度降低一半。",
+      "track": "meeting"
+    },
+    {
+      "start": 12,
+      "end": 14.9,
+      "speakerID": "a",
+      "text": "这批样机，许宁负责，周五寄出。",
+      "track": "meeting"
+    },
+    {
+      "start": 15.4,
+      "end": 17.4,
+      "speakerID": "b",
+      "text": "好，我先确认一下地址。",
+      "track": "microphone"
+    },
+    {
+      "start": 18.4,
+      "end": 20.4,
+      "speakerID": "a",
+      "text": "好，外壳就定暖白色。",
+      "track": "meeting"
+    },
+    {
+      "start": 21,
+      "end": 23.92,
+      "track": "meeting",
+      "speakerID": "a",
+      "text": "大家一致同意，夜间亮度降低一半。"
+    }
+  ],
+  "entries": [
+    {
+      "seconds": 5,
+      "kind": "screenshot",
+      "id": "2FADA4FD-CBF8-439C-9303-C9EA856215A1"
+    },
+    {
+      "id": "CEBFEE78-B145-4BFD-803D-F855388FC3ED",
+      "seconds": 8,
+      "kind": "note",
+      "text": "夜间亮度降低 50%"
+    },
+    {
+      "kind": "highlight",
+      "id": "CD3F6962-B2FC-4BC0-A87C-BC6A41B816E2",
+      "seconds": 12,
+      "text": "重点标记"
+    }
+  ],
+  "references": [
+    {
+      "ref": "T5",
+      "at": 12000,
+      "speaker": "林晨",
+      "executor": "许宁",
+      "dueText": "周五",
+      "action": "寄出样机"
+    }
+  ],
+  "decisions": [
+    {
+      "refs": [
+        "T7"
+      ],
+      "text": "外壳选暖白色"
+    },
+    {
+      "refs": [
+        "T8"
+      ],
+      "text": "夜间亮度降低一半"
+    }
+  ],
+  "echo": [
+    {
+      "time": 8,
+      "rule": "保留两人的独立发言"
+    },
+    {
+      "time": 12,
+      "rule": "延迟 240ms 的副本只展示一次，保留两条原音轨"
+    }
+  ],
+  "otherCommitments": [
+    {
+      "ref": "T6",
+      "at": 15400,
+      "speaker": "许宁",
+      "executor": "许宁",
+      "action": "确认收件地址",
+      "dueText": null
+    }
+  ]
+}

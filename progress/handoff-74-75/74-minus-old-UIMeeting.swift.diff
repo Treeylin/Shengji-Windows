@@ -1,0 +1,352 @@
+--- UIMeeting.swift
++++ 74/UIMeeting.swift
+@@ -95,6 +95,7 @@
+         var marginCards: [Int: [TimelineEntry]] = [:]
+         var marginTargets: [UUID: String] = [:]
+         var speakerCounts: [String?: Int] = [:]
++        var firstVoiceHints = Set<Int>()
+         var needsReviewCount = 0
+     }
+ 
+@@ -143,7 +144,7 @@
+     // Long transcripts keep the same line breaks when the inspector occupies the right edge.
+     // A narrow detail area still uses its normal responsive layout.
+     private var longTranscript: Bool { (model.transcript?.segments.count ?? 0) >= 500 }
+-    private var inspectorSpace: CGFloat { MeetingInspector.width + 1 }
++    private var inspectorSpace: CGFloat { MeetingInspector.width + MeetingInspector.inset }
+     private var reservedSpace: CGFloat { columnLayout.reserveInspector ? inspectorSpace : 0 }
+     private var transcriptWidth: CGFloat {
+         Theme.contentWidth + (marginMode ? Self.marginWidth + 24 : 0)
+@@ -155,12 +156,13 @@
+         HStack(spacing: 0) {
+             mainColumn
+             if showInspector {
+-                Divider()
+                 MeetingInspector(model: model, meeting: meeting,
+                                  onFindReplace: { openReplacement("") },
+                                  onRecheckGlossary: recheckGlossary,
+                                  onUndoReplacement: undoReplacement)
+                     .frame(width: MeetingInspector.width)
++                    .padding(.trailing, MeetingInspector.inset)
++                    .padding(.bottom, MeetingInspector.inset)
+                     .transition(.identity)
+             }
+         }
+@@ -666,12 +668,19 @@
+         for (index, annotations) in cards {
+             for annotation in annotations { targets[annotation.id] = "s\(index)" }
+         }
++        var shown = Set<String>()
++        var firstHints = Set<Int>()
++        for case .paragraph(let p) in inline {
++            if let id = p.first.segment.speakerID, suggested.contains(id),
++               !p.first.segment.isHiddenEcho, shown.insert(id).inserted { firstHints.insert(p.first.id) }
++        }
+         let inlineTargets = paragraphTargets(inline)
+         presentation = TranscriptPresentation(inline: inline, marginRows: cards.isEmpty ? inline : marginRows,
+                                               inlineTargets: inlineTargets,
+                                               paragraphTargets: cards.isEmpty ? inlineTargets : paragraphTargets(marginRows),
+                                               marginCards: cards, marginTargets: targets,
+                                               speakerCounts: speakerCounts(in: transcript),
++                                              firstVoiceHints: firstHints,
+                                               needsReviewCount: transcript.segments.filter {
+             needsReview($0, suggested: suggested)
+         }.count)
+@@ -842,6 +851,7 @@
+     }
+ 
+     @ViewBuilder private func transcriptList(_ transcript: TranscriptDocument) -> some View {
++        let reviewModel = model.transcriptionModel
+         let visible = marginMode ? presentation.marginRows : presentation.inline
+         let active = citationIndex ?? activeIndex
+         if visible.isEmpty {
+@@ -870,6 +880,13 @@
+                             onReplaceText: { openReplacement($0) },
+                             onCorrectTerm: chooseTerm,
+                             onCorrectAmount: { openReplacement($0, segmentIndex: $1) },
++                            contextCandidate: transcript.contextSpeaker(at: index),
++                            showVoiceHint: presentation.firstVoiceHints.contains(index),
++                            reviewEnabled: model.transcribing == nil && model.rememberingSpeakerID == nil,
++                            reviewContext: { candidate, accept in
++                                model.reviewContext(at: index, candidate: candidate, accept: accept,
++                                                    meeting: meeting.id, model: reviewModel, original: segment)
++                            },
+                             actionsFor: { speakerActions(transcript, index: $0, counts: counts) }
+                         )
+                         .frame(maxWidth: .infinity, alignment: .leading)
+@@ -917,9 +934,9 @@
+         let count = try model.confirmTranscriptTerm(request.original, as: standard, meetingID: request.meetingID, model: request.model)
+         model.message = nil
+         if request.original == standard {
+-            flash("已确认本场 \(count) 段，保留原文并保存到术语库")
++            flash("仅本场保留「\(request.original)」，已处理 \(count) 段")
+         } else {
+-            flash(count > 0 ? "已更新本场 \(count) 段，并保存到术语库" : "已保存到术语库")
++            flash(count > 0 ? "已将「\(request.original)」改为「\(standard)」，本场更新 \(count) 段" : "本场已是「\(standard)」")
+         }
+     }
+ 
+@@ -1049,6 +1066,16 @@
+         return SpeakerActions(
+             runLength: indices.count,
+             restore: { model.restoreEcho(at: index, original: transcript.segments[index]) },
++            otherCapture: transcript.segments[index].pairedIndex.flatMap { other in
++                guard transcript.segments.indices.contains(other),transcript.segments[other].isHiddenEcho else {return nil}
++                return transcript.segments[other]
++            },
++            undoTurn: {
++                if model.commitReview(original:transcript, meeting:meeting.id, model:model.transcriptionModel,
++                                      change:{ $0.undoTurn(at:index) }) {
++                    flash("已撤销这句的自动校正")
++                }
++            },
+             speakerSegments: counts[speakerID, default: 0],
+             rename: { id, name in
+                 model.renameSpeaker(id, to: name)
+@@ -1641,6 +1668,38 @@
+ 
+ // MARK: - Transcript row
+ 
++private struct SpeakerReviewHint: View {
++    let title: String
++    let confirmation: String
++    let detail: String
++    let rejection: String
++    let accept: () -> Void
++    let ignore: () -> Void
++
++    var body: some View {
++        ViewThatFits(in: .horizontal) {
++            HStack(spacing: 10) { caption; controls }.fixedSize(horizontal: true, vertical: false)
++            VStack(alignment: .leading, spacing: 4) { caption; controls }
++        }
++        .font(.caption)
++        .padding(.horizontal, 9).padding(.vertical, 5)
++        .background(Color.accentColor.opacity(0.065), in: RoundedRectangle(cornerRadius: 8))
++    }
++
++    private var caption: some View {
++        Label(title, systemImage: "person.crop.circle.badge.questionmark")
++            .foregroundStyle(.secondary).lineLimit(2).help(title)
++    }
++
++    private var controls: some View {
++        HStack(spacing: 9) {
++            Button(confirmation, action: accept).foregroundStyle(Color.accentColor).help(detail)
++                .accessibilityHint(detail)
++            Button(rejection, action: ignore).foregroundStyle(.secondary)
++        }.buttonStyle(.borderless).controlSize(.small)
++    }
++}
++
+ private struct TranscriptRowView: View {
+     let paragraph: TranscriptParagraph
+     private var segment: TranscriptSegment { paragraph.first.segment }
+@@ -1658,6 +1717,10 @@
+     let onReplaceText: (String) -> Void
+     let onCorrectTerm: (String, String) -> Void
+     let onCorrectAmount: (String, Int) -> Void
++    let contextCandidate: TranscriptDocument.Speaker?
++    let showVoiceHint: Bool
++    let reviewEnabled: Bool
++    let reviewContext: (TranscriptDocument.Speaker, Bool) -> Void
+     let actionsFor: (Int) -> SpeakerActions
+     @State private var editingIndex: Int?
+     private var actions: SpeakerActions { actionsFor(editingIndex ?? paragraph.first.id) }
+@@ -1689,6 +1752,23 @@
+                                          editSpeaker: { editingIndex = $0; editingSpeaker = true },
+                                          onReplace: canReplaceText ? onReplaceText : nil)
+                     .frame(maxWidth: .infinity, alignment: .leading)
++                if let candidate = contextCandidate {
++                    SpeakerReviewHint(title: "上下文可能是「\(candidate.name)」", confirmation: "确认这句",
++                                      detail: "只修改这一句，不录入声纹", rejection: "暂不指定",
++                                      accept: { reviewContext(candidate, true) },
++                                      ignore: { reviewContext(candidate, false) })
++                        .disabled(!reviewEnabled)
++                } else if showVoiceHint, let id = segment.speakerID,
++                          let match = speakers.first(where: { $0.id == id })?.voiceMatch,
++                          match.confidence == .suggested,
++                          actions.profiles.contains(where: { $0.id == match.profileID && $0.name == match.name }) {
++                    SpeakerReviewHint(title: "声纹可能是「\(match.name)」",
++                                      confirmation: "确认全部 \(actions.speakerSegments) 段",
++                                      detail: "确认该说话人的全部发言，并将清晰样本补充到本机声纹库",
++                                      rejection: "忽略匹配",
++                                      accept: { actions.confirmVoice(id) }, ignore: { actions.rejectVoice(id) })
++                        .disabled(!reviewEnabled)
++                }
+                 ForEach(paragraph.sentences) { sentence in
+                     reviews(sentence.segment, index: sentence.id)
+                 }
+@@ -1721,33 +1801,56 @@
+     }
+ 
+     @ViewBuilder private func reviews(_ segment: TranscriptSegment, index: Int) -> some View {
+-        if segment.manualText != nil || (segment.glossaryCorrection?.replacements ?? 0) > 0 {
+-            Label(segment.manualText == nil ? "已按术语库校对" : "已手动修改",
+-                  systemImage: segment.manualText == nil ? "checkmark.circle" : "pencil")
+-                .font(.caption).foregroundStyle(.secondary)
+-                .tip("原始转写：\(segment.text)")
++        if let clip = segment.compactEcho {
++            HStack(spacing: 8) {
++                Label("与 \(TranscriptTurnHeaders.timestamp(clip.sourceTime)) 部分重合", systemImage: "waveform")
++                    .foregroundStyle(.secondary)
++                Button("回听本句") { play(segment) }
++                Button("展开原句") { actionsFor(index).restore() }
++            }.font(.caption).buttonStyle(.link)
++        }
++        if let second=segment.pairedIndex,let other=actionsFor(index).otherCapture {
++            HStack(spacing:8) {
++                Label("双轨同文",systemImage:"waveform").foregroundStyle(.secondary)
++                Button("回听另一轨 · \(TranscriptTurnHeaders.timestamp(other.start))") { play(other) }
++                Button("展开两条") { actionsFor(second).restore() }
++            }.font(.caption).buttonStyle(.link)
++        }
++        if let change = segment.automaticTurn, segment.speakerOverride != true,
++           segment.speakerID == change.proposed, !segment.protectsReview {
++            HStack(spacing:8) {
++                Label("\(TranscriptTurnHeaders.timestamp(segment.start)) · 已自动校正说话人",systemImage:"person.wave.2")
++                    .foregroundStyle(.secondary)
++                Button("撤销这句") { actionsFor(index).undoTurn() }.buttonStyle(.link)
++                    .help("恢复到\(speakers.first(where: { $0.id == change.previous })?.name ?? "待确认")")
++            }.font(.caption)
+         }
+         ForEach(segment.termReviews, id: \.original) { item in
+-            HStack(spacing: 8) {
+-                Menu {
+-                    ForEach(item.candidates.filter { $0 != item.original }, id: \.self) { candidate in
+-                        Button(candidate) { onCorrectTerm(item.original, candidate) }
+-                    }
+-                    Button("输入正确写法…") { onCorrectTerm(item.original, "") }
+-                } label: {
++            if paragraph.sentences.first(where: { $0.segment.termReviews.contains(item) })?.id == index {
++                HStack(spacing: 8) {
+                     Label("术语待确认：\(item.original)", systemImage: "questionmark.circle")
+-                        .font(.caption).foregroundStyle(Theme.warning)
+-                }
+-                .menuStyle(.borderlessButton)
+-                .tip("从候选中选择或输入正确写法")
+-                Button("确认原文") { onCorrectTerm(item.original, item.original) }
+-                    .font(.caption)
+-                    .buttonStyle(.borderless)
+-                    .fixedSize()
+-                    .accessibilityLabel("确认原文 \(item.original)")
+-                    .tip("保留原文并确认本场所有相同写法")
+-            }
+-            .disabled(!canReplaceText)
++                        .foregroundStyle(Theme.warning)
++                    let options = item.candidates.filter { $0 != item.original }
++                    if options.count == 1, let candidate = options.first {
++                        Button("改为「\(candidate)」") { onCorrectTerm(item.original, candidate) }
++                            .buttonStyle(.borderless).foregroundStyle(Color.accentColor)
++                            .tip("替换本场相同写法，并记入术语库")
++                    } else if !options.isEmpty {
++                        Menu("选择正确写法") {
++                            ForEach(options, id: \.self) { candidate in
++                                Button(candidate) { onCorrectTerm(item.original, candidate) }
++                            }
++                        }.menuStyle(.borderlessButton).fixedSize()
++                    }
++                    Button("其他写法…") { onCorrectTerm(item.original, "") }.buttonStyle(.borderless)
++                    Button("保留原文") { onCorrectTerm(item.original, item.original) }
++                        .buttonStyle(.borderless)
++                        .accessibilityLabel("仅本场保留原文 \(item.original)")
++                        .tip("仅本场保留该写法，不新增全局规则")
++                }
++                .font(.caption)
++                .disabled(!canReplaceText)
++            }
+         }
+         ForEach(segment.amountReviews, id: \.original) { item in
+             Button { onCorrectAmount(item.original, index) } label: {
+@@ -1878,6 +1981,8 @@
+ struct SpeakerActions {
+     let runLength: Int
+     let restore: () -> Void
++    let otherCapture: TranscriptSegment?
++    let undoTurn: () -> Void
+     /// How many segments the clicked segment's speaker has in total.
+     let speakerSegments: Int
+     let rename: (String, String) -> Void
+@@ -1922,8 +2027,10 @@
+                           systemImage: "waveform.badge.magnifyingglass")
+                         .font(.caption)
+                     HStack {
+-                        Button("确认是 \(match.name)") { actions.confirmVoice(current.id) }
+-                        Button("忽略匹配") { actions.rejectVoice(current.id) }
++                        Button("确认全部 \(actions.speakerSegments) 段") { actions.confirmVoice(current.id); dismiss() }
++                            .disabled(actions.isRememberingVoice)
++                            .help("确认此人并补充本机声纹样本")
++                        Button("忽略匹配") { actions.rejectVoice(current.id); dismiss() }
+                     }
+                     .controlSize(.small)
+                 }
+@@ -2602,6 +2709,7 @@
+                             }
+                         }
+                         VStack(spacing: 2) {
++                            SpeakerReviewButton(model:model, sidebar:true)
+                             InspectorActionRow(title: "新增说话人", symbol: "plus") { model.addSpeaker() }
+                                 .tip("手动加一位说话人")
+                             InspectorActionRow(title: model.reidentifyingSpeakers ? "正在识别说话人…" : "重新识别说话人",
+@@ -2687,18 +2795,29 @@
+                     } footer: { EmptyView() }
+                 }
+             }
+-            .padding(16)
++            .padding(.horizontal, 12)
++            .padding(.vertical, 14)
+             .frame(width: MeetingInspector.width, alignment: .leading)
+         }
+         .frame(width: MeetingInspector.width)
+-        .clipped()
+-    }
+-
+-    static let width: CGFloat = 290
++        .scrollIndicators(.automatic)
++        .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
++        .background {
++            // Match the native navigation sidebar, including the title-bar inset.
++            Color.clear
++                .glassEffect(.regular, in: .rect(cornerRadius: 19))
++                .padding(.top, Self.inset)
++                .ignoresSafeArea(.container, edges: .top)
++                .allowsHitTesting(false)
++        }
++    }
++
++    static let inset: CGFloat = 8
++    static let width: CGFloat = 282
+ }
+ 
+ /// One tappable line in a side-panel card: icon + title, blue tint follows the pointer.
+-private struct InspectorActionRow: View {
++struct InspectorActionRow: View {
+     let title: String
+     let symbol: String
+     var prominent = false
+@@ -2739,12 +2858,14 @@
+     var body: some View {
+         VStack(alignment: .leading, spacing: 8) {
+             Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
++                .padding(.horizontal, 5)
+             VStack(alignment: .leading, spacing: 10) { content }
+-                .padding(12)
++                .padding(.horizontal, 9)
++                .padding(.vertical, 6)
+                 .frame(maxWidth: .infinity, alignment: .leading)
+-                .background(Theme.cardFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.cardStroke, lineWidth: 0.5))
++                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+             footer.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
++                .padding(.horizontal, 5)
+         }
+     }
+ }
+@@ -2802,6 +2923,7 @@
+             HStack {
+                 Text("管理全部说话人").font(.title2.bold())
+                 Spacer()
++                SpeakerReviewButton(model:model, sidebar:false)
+                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+             }
+             Text(model.voiceProfiles.isEmpty

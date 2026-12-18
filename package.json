@@ -1,0 +1,19 @@
+{
+  "name": "shengji-win",
+  "private": true,
+  "version": "1.0.0",
+  "description": "声迹 Windows 桌面端（Tauri 2 + React 前端）",
+  "packageManager": "pnpm@11.28.5",
+  "scripts": {
+    "check": "cd apps/desktop && node node_modules/typescript/bin/tsc --noEmit",
+    "test": "cd apps/desktop && node node_modules/vitest/vitest.mjs run",
+    "build": "cd apps/desktop && node node_modules/vite/bin/vite.js build",
+    "build:fixture": "cd apps/desktop && node node_modules/vite/bin/vite.js build --mode fixture",
+    "dev:web": "cd apps/desktop && node node_modules/vite/bin/vite.js",
+    "dev:fixture": "cd apps/desktop && node node_modules/vite/bin/vite.js --mode fixture",
+    "check:rust": "scripts\\cargo.cmd check --workspace --all-targets",
+    "test:rust": "scripts\\cargo.cmd test --workspace",
+    "build:win": "scripts\\pnpm.cmd build && cd apps\\desktop && ..\\..\\scripts\\tauri.cmd build --bundles nsis",
+    "smoke:mcp": "scripts\\cargo.cmd build -p shengji --features qa && python scripts\\mcp_smoke.py target\\debug\\shengji.exe"
+  }
+}

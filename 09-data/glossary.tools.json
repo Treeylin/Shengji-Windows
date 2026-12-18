@@ -1,0 +1,52 @@
+[
+  {
+    "description": "将术语提交到声迹本机的导入队列。用户在声迹确认后才会应用。",
+    "inputSchema": {
+      "properties": {
+        "entries": {
+          "items": {
+            "properties": {
+              "category": {
+                "description": "已有分类名称，可以省略。",
+                "maxLength": 12,
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "policy": {
+                "enum": [
+                  "review",
+                  "automatic",
+                  "conservative"
+                ],
+                "type": "string"
+              },
+              "standard": {
+                "type": "string"
+              },
+              "variants": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "standard"
+            ],
+            "type": "object"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "name": "import_meeting_glossary"
+  }
+]

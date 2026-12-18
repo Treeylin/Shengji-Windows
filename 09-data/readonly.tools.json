@@ -1,0 +1,496 @@
+[
+  {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "until": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "description": "按标题、来源或时间范围查询会议。from 包含，until 不包含。日期用 YYYY-MM-DD 或 ISO 8601。",
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "name": "list_meetings"
+  },
+  {
+    "inputSchema": {
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "name": "get_meeting",
+    "description": "读取单场会议和音轨元数据。"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "get_meeting_transcript",
+    "inputSchema": {
+      "properties": {
+        "offset": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string",
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ]
+        },
+        "meeting_id": {
+          "type": "string"
+        },
+        "raw": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "description": "分页读取逐字稿，返回原文或校对文字、时间和说话人。"
+  },
+  {
+    "description": "预览单场逐字稿批量替换，返回命中数、预览及替换用 revision。有 segment_index 时仅预览该段。",
+    "name": "get_transcript_replacement_preview",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        },
+        "whole_words": {
+          "type": "boolean"
+        },
+        "case_sensitive": {
+          "type": "boolean"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "search": {
+          "type": "string"
+        },
+        "segment_index": {
+          "type": "integer"
+        },
+        "model": {
+          "type": "string",
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id",
+        "search",
+        "replacement"
+      ],
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  {
+    "name": "get_meeting_summary",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ]
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      }
+    },
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "description": "读取已生成的纪要，返回 Markdown 和是否过期。"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "name": "get_meeting_timeline",
+    "description": "分页读取截图、手记、重点和时间点。截图返回本地文件路径。"
+  },
+  {
+    "description": "返回已保存原生音轨的本地 PCM 路径和格式。",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_meeting_audio"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "until": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "description": "统计会议数、总时长、已转写及已生成纪要的数量，并按日期和来源分组。",
+    "name": "get_meeting_statistics",
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "description": "读取明确选定的 1–30 场会议，用于在 MCP 客户端归纳跨会议结论、重复行动和未决事项。引用会议 ID 和原时间点。",
+    "inputSchema": {
+      "properties": {
+        "meeting_ids": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "characters_per_meeting": {
+          "type": "integer"
+        },
+        "content": {
+          "enum": [
+            "summary",
+            "transcript",
+            "auto"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_ids"
+      ],
+      "type": "object",
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    },
+    "name": "get_multi_meeting_context"
+  },
+  {
+    "description": "读取纪要引擎、非敏感接口设置和当前 Skill。",
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "name": "get_summary_settings",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+      "additionalProperties": false
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "readOnlyHint": true,
+      "openWorldHint": false
+    },
+    "description": "列出纪要 Skill，包括 Markdown 正文。",
+    "inputSchema": {
+      "required": [],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {}
+    },
+    "name": "list_summary_skills"
+  },
+  {
+    "description": "分页查询术语及分类。",
+    "name": "get_meeting_glossary",
+    "inputSchema": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "description": "读取声迹窗口的录音状态、时间及标记。",
+    "name": "get_live_recording"
+  },
+  {
+    "name": "list_voice_profiles",
+    "inputSchema": {
+      "required": [],
+      "properties": {},
+      "type": "object",
+      "additionalProperties": false
+    },
+    "description": "列出本机声纹档案的显示名称等元数据。",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_archive_settings",
+    "description": "查看 Obsidian 归档目录和录完后的整理方式。",
+    "inputSchema": {
+      "required": [],
+      "properties": {},
+      "type": "object",
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "name": "get_post_meeting_job",
+    "inputSchema": {
+      "required": [
+        "meeting_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "description": "读取会议会后整理任务的阶段和失败原因。"
+  },
+  {
+    "name": "get_recording_preflight",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "description": "获取麦克风和飞书音源的开录前状态。",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "required": [],
+      "properties": {},
+      "additionalProperties": false
+    },
+    "description": "读取本人声纹采样状态。",
+    "name": "get_self_voice_enrollment",
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false,
+      "destructiveHint": false
+    }
+  },
+  {
+    "name": "get_meeting_speakers",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "enum": [
+            "fireRed",
+            "senseVoice",
+            "qwen"
+          ]
+        },
+        "meeting_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "meeting_id"
+      ]
+    },
+    "description": "读取说话人档案、片段数和声纹匹配状态。",
+    "annotations": {
+      "openWorldHint": false,
+      "destructiveHint": false,
+      "readOnlyHint": true
+    }
+  },
+  {
+    "description": "读取录音快捷键及 Carbon 键码。",
+    "name": "get_recording_shortcut",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object",
+      "required": [],
+      "properties": {}
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "destructiveHint": false
+    },
+    "description": "列出术语库收到的待审核批次。",
+    "inputSchema": {
+      "properties": {},
+      "additionalProperties": false,
+      "type": "object",
+      "required": []
+    },
+    "name": "list_glossary_imports"
+  }
+]

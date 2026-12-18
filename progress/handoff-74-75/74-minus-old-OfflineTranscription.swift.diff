@@ -1,0 +1,287 @@
+--- OfflineTranscription.swift
++++ 74/OfflineTranscription.swift
+@@ -15,7 +15,29 @@
+     }
+ }
+ 
++// Character offsets are scoped to the immutable transcript revision. Never
++// replace source text or use an abbreviated string as the basis for edits.
++struct EchoExcerpt: Codable, Equatable {
++    let original: Int
++    let start: Int
++    let end: Int
++    let sourceTime: Double
++}
++
+ struct TranscriptSegment: Codable {
++    var echoExcerpt: EchoExcerpt? = nil
++    var compactEcho: EchoExcerpt? {
++        guard let part = echoExcerpt, !isHiddenEcho, !protectsReview, displayText == text,
++              termReviews.isEmpty, amountReviews.isEmpty, part.start >= 0, part.start < part.end,
++              part.end <= text.count, part.end-part.start < text.count else { return nil }
++        return part
++    }
++
++    var readingText: String {
++        guard let part = compactEcho else { return displayText }
++        return String(text.prefix(part.start)) + "…" + String(text.dropFirst(part.end))
++    }
++
+     let track: Track
+     let start: Double
+     let end: Double
+@@ -26,9 +48,18 @@
+     var amountCorrection: GlossaryCorrection? = nil
+     var echoDuplicate: Bool? = nil
+     var echoRestored: Bool? = nil
++    var echoReviewed: Bool? = nil
++    var pairedIndex: Int? = nil
+     var priorEditsNeedReview: Bool? = nil
+-    var speakerOverride: Bool? = nil
++    var speakerOverride: Bool? = nil {
++        didSet { if speakerOverride == true { automaticTurn = nil } }
++    }
++    var automaticTurn: AutomaticTurn? = nil
++    // For word-aligned partial duplicates, only one verified edge is eligible.
++    // A nonmatching remainder must not go through fuzzy echo matching again.
++    var sharedEdge: Bool? = nil
+     var manualText: String? = nil
++    var rejectedVoices: [UUID]? = nil
+ 
+     var displayText: String { manualText ?? amountCorrection?.correctedText ?? glossaryCorrection?.correctedText ?? text }
+ 
+@@ -55,7 +86,7 @@
+         let terms = reviews.isEmpty ? "" : " 【术语待确认：" + reviews.map(\.original).joined(separator: "、") + "】"
+         let amounts = amountReviews.isEmpty ? "" : " 【金额待确认：" + amountReviews.map(\.original).joined(separator: "、") + "】"
+         let previous = priorEditsNeedReview == true && manualText == nil ? " 【旧稿人工修改待核对】" : ""
+-        return displayText + terms + amounts + previous
++        return readingText + terms + amounts + previous
+     }
+ }
+ 
+@@ -124,11 +155,26 @@
+         let oldRows = Dictionary(previous.segments.map { (SegmentKey($0), $0) }, uniquingKeysWith: { first, _ in first })
+         let previousSpeakers = Dictionary(previous.speakers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+         var names = Dictionary(speakers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
++        // A new clustering can reuse an old numeric ID for a different voice.
++        // Never let that ID propagate a human name to previously unrelated turns.
++        var separate: [String:String] = [:]
+         for index in segments.indices {
+             let current = segments[index]
+-            guard let old = oldRows[SegmentKey(current)] else { continue }
++            let prior = oldRows[SegmentKey(current)]
++            if confirmedOnly, let fresh = current.speakerID,
++               previousSpeakers[fresh]?.isConfirmedName == true, prior?.speakerID != fresh {
++                if separate[fresh] == nil { separate[fresh] = UUID().uuidString }
++                segments[index].speakerID = separate[fresh]
++            }
++            guard let old = prior else { continue }
+             let savedSpeaker = old.speakerID.flatMap { previousSpeakers[$0] }
+             segments[index].echoRestored = old.echoRestored
++            segments[index].echoReviewed = old.echoReviewed
++            if old.echoReviewed == true && old.echoRestored != true {
++                segments[index].echoDuplicate = true
++                segments[index].possibleEcho = true
++            }
++            segments[index].rejectedVoices = old.rejectedVoices
+             guard !confirmedOnly || old.speakerOverride == true || savedSpeaker?.isConfirmedName == true else { continue }
+             segments[index].speakerID = old.speakerID
+             segments[index].speakerOverride = old.speakerOverride
+@@ -168,9 +214,14 @@
+         struct Assignment: Codable {
+             let speakerID: String?
+             let override: Bool?
++            var automaticTurn: AutomaticTurn? = nil
+             let possibleEcho: Bool?
+             let echoDuplicate: Bool?
+             let echoRestored: Bool?
++            var echoReviewed: Bool? = nil
++            var pairedIndex: Int? = nil
++            var echoExcerpt: EchoExcerpt? = nil
++            var rejectedVoices: [UUID]? = nil
+         }
+         let revision: String
+         let speakers: [TranscriptDocument.Speaker]
+@@ -241,8 +292,13 @@
+             for (index, assignment) in annotations.assignments.enumerated() {
+                 document.segments[index].speakerID = assignment.speakerID
+                 document.segments[index].speakerOverride = assignment.override
++                document.segments[index].automaticTurn = assignment.override == true ? nil : assignment.automaticTurn
+                 document.segments[index].possibleEcho = assignment.possibleEcho
+                 document.segments[index].echoRestored = assignment.echoRestored
++                document.segments[index].echoReviewed = assignment.echoReviewed
++                document.segments[index].pairedIndex = assignment.pairedIndex
++                document.segments[index].echoExcerpt = assignment.echoExcerpt
++                document.segments[index].rejectedVoices = assignment.rejectedVoices
+                 if let duplicate = assignment.echoDuplicate { document.segments[index].echoDuplicate = duplicate }
+             }
+         }
+@@ -256,16 +312,59 @@
+                 for (index, amount) in amounts.enumerated() { document.segments[index].amountCorrection = amount }
+             }
+         }
+-        if let url = try? textEditsURL(document, id: id, model: model),
+-           let edits = try? textEdits(at: url) {
+-            for (index, text) in edits.current where document.segments.indices.contains(index) {
+-                document.segments[index].manualText = text
+-            }
+-            if let terms = edits.confirmedTerms, !terms.isEmpty {
+-                applyConfirmedTerms(terms, to: &document)
+-            }
+-        }
++        let edits = try? textEdits(at: textEditsURL(document, id: id, model: model))
++        let terms = edits?.confirmedTerms ?? [:]
++        // Refresh the display layer when reading old files. Never rewrite a source
++        // transcript, speaker assignment, paid remote result or archive on open.
++        if let corrections = try? currentCorrections(document, revision: revision, model: model, terms: terms) {
++            for i in document.segments.indices {
++                document.segments[i].glossaryCorrection = corrections.corrections[i]
++                if let amounts = corrections.amounts { document.segments[i].amountCorrection = amounts[i] }
++            }
++        } else if !terms.isEmpty {
++            applyConfirmedTerms(terms, to: &document)
++        }
++        if let edits {
++            let explicit = terms.isEmpty ? nil : try? MeetingGlossary(entries: [], choices: terms)
++            for (index,text) in edits.current where document.segments.indices.contains(index) {
++                document.segments[index].manualText = explicit?.correction(for: text)?.correctedText ?? text
++            }
++        }
++        document.validateEchoExcerpts()
+         return document
++    }
++
++    private final class Derived: NSObject {
++        let value: GlossaryAnnotations
++        init(_ value: GlossaryAnnotations) { self.value = value }
++    }
++    private static let derived: NSCache<NSString, Derived> = {
++        let cache = NSCache<NSString, Derived>()
++        cache.countLimit = 16
++        return cache
++    }()
++
++    private func currentCorrections(_ source: TranscriptDocument, revision: String, model: TranscriptionModel,
++                                    terms: [String:String]) throws -> GlossaryAnnotations? {
++        let library = GlossaryLibrary(store: store)
++        let data: Data
++        do { data = try Data(contentsOf: library.url) }
++        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
++            if terms.isEmpty { return nil }
++            data = Data("[]".utf8)
++        }
++        let encoder = JSONEncoder()
++        encoder.outputFormatting = [.sortedKeys]
++        let key = "\(model.rawValue):\(revision):\(Self.revision(data)):\(Self.revision(try encoder.encode(terms)))" as NSString
++        if let hit = Self.derived.object(forKey: key) { return hit.value }
++        var document = source
++        let entries = try JSONDecoder().decode([GlossaryEntry].self, from: data)
++        try MeetingGlossary(entries: entries, choices: terms).apply(to: &document)
++        if model == .qwen { MonetaryNormalization.apply(to: &document) }
++        let result = GlossaryAnnotations(revision: revision, corrections: document.segments.map(\.glossaryCorrection),
++                                          amounts: model == .qwen ? document.segments.map(\.amountCorrection) : nil)
++        Self.derived.setObject(Derived(result), forKey: key)
++        return result
+     }
+ 
+     private func textEditsURL(_ document: TranscriptDocument, id: UUID, model: TranscriptionModel) throws -> URL {
+@@ -310,25 +409,28 @@
+         GeneratedMeetingArchive(store: store).refresh(id, model: model)
+     }
+ 
+-    func confirmTerm(_ original: String, as standard: String, in id: UUID, model: TranscriptionModel) throws -> Int {
++    func confirmTerm(_ original: String, as standard: String, in id: UUID, model: TranscriptionModel,
++                     remember: Bool = true) throws -> Int {
+         guard let document = saved(id, model), !document.segments.isEmpty else {
+             throw meetError("没有可确认术语的逐字稿。")
+         }
++        let key = GlossaryEntry.normalized(original)
++        let target = try GlossaryEntry(standard: standard, variants: []).validated().standard
++        guard !key.isEmpty, original.count <= 100, !original.contains(where: \.isNewline) else {
++            throw meetError("请选择有效术语。")
++        }
+         let url = try textEditsURL(document, id: id, model: model)
+         var edits = try textEdits(at: url)
+-        let canonical = try GlossaryLibrary(store: store).confirmSpelling(original, as: standard)
+-        let key = GlossaryEntry.normalized(original)
++        let keep = original == target
++        // The UI can explicitly retain a spelling for just this meeting.
++        let canonical = remember ? try GlossaryLibrary(store: store).confirmSpelling(original, as: target) : target
+         edits.confirmedTerms = (edits.confirmedTerms ?? [:]).merging([key: canonical]) { _, new in new }
+-        var preview = document
+-        applyConfirmedTerms([key: canonical], to: &preview)
+-        let changed = zip(document.segments, preview.segments).filter {
+-            $0.displayText != $1.displayText || $0.termReviews != $1.termReviews
++        do { try JSONEncoder().encode(edits).write(to: url, options: .atomic) }
++        catch { throw meetError("本场逐字稿保存失败，请重新确认。\(error.localizedDescription)") }
++        guard let current = saved(id, model) else { throw meetError("无法重新读取逐字稿，请重试。") }
++        let changed = zip(document.segments, current.segments).filter {
++            $0.displayText != $1.displayText || (keep && $0.termReviews != $1.termReviews)
+         }.count
+-        do {
+-            try JSONEncoder().encode(edits).write(to: url, options: .atomic)
+-        } catch {
+-            throw meetError("术语已入库，本场逐字稿保存失败。重新确认即可继续。\(error.localizedDescription)")
+-        }
+         GeneratedMeetingArchive(store: store).refresh(id, model: model)
+         return changed
+     }
+@@ -390,7 +492,7 @@
+         let revision = try sourceRevision(for: document, id: id, model: model)
+         let annotations = SpeakerAnnotations(revision: revision, speakers: document.speakers,
+                                               assignments: document.segments.map {
+-            .init(speakerID: $0.speakerID, override: $0.speakerOverride, possibleEcho: $0.possibleEcho, echoDuplicate: $0.echoDuplicate, echoRestored: $0.echoRestored)
++            .init(speakerID: $0.speakerID, override: $0.speakerOverride, automaticTurn: $0.speakerOverride == true ? nil : $0.automaticTurn, possibleEcho: $0.possibleEcho, echoDuplicate: $0.echoDuplicate, echoRestored: $0.echoRestored, echoReviewed: $0.echoReviewed, pairedIndex:$0.pairedIndex, echoExcerpt:$0.echoExcerpt, rejectedVoices: $0.rejectedVoices)
+         })
+         try JSONEncoder().encode(annotations).write(to: speakerURL(id, model), options: .atomic)
+         guard updateOwners else { return }
+@@ -420,7 +522,11 @@
+         }
+         var updated = SpeakerDiarization.assign(original, turnsByTrack: turns, retaining: original)
+         try TranscriptEcho(store: store).removeDuplicates(in: &updated, meeting: meeting.id)
++        try secondPass(&updated, turns:turns, meeting:meeting.id)
+         matchNames(in: &updated, meeting: meeting.id)
++        guard let latest = saved(meeting.id,model), latest.reviewMatches(original) else {
++            throw meetError("识别期间逐字稿已变更，已保留最新人工修改。")
++        }
+         try saveSpeakerAnnotations(updated, for: meeting.id, model: model)
+         return updated
+     }
+@@ -461,6 +567,7 @@
+             throw meetError("重新转写未检测到语音，已保留当前逐字稿")
+         }
+         try TranscriptEcho(store: store).removeDuplicates(in: &document, meeting: meeting.id)
++        try secondPass(&document, turns:speakerTurns, meeting:meeting.id)
+         matchNames(in: &document, meeting: meeting.id)
+         if let glossary = try? MeetingGlossary(entries: GlossaryLibrary(store: store).entries()) {
+             glossary.apply(to: &document)
+@@ -557,8 +664,11 @@
+         }
+         let tracks = Set(source.segments.map(\.track))
+         let turns = try SpeakerDiarization(store: store).turns(for: meeting, in: staging, only: tracks)
+-        var tagged = SpeakerDiarization.assign(source, turnsByTrack: turns)
++        let prior = [TranscriptionModel.senseVoice,.fireRed].contains { saved(meeting.id,$0) != nil }
++        let initial = prior ? source : cloud.splitAtVerifiedBoundaries(source,meeting:meeting,turns:turns)
++        var tagged = SpeakerDiarization.assign(initial, turnsByTrack: turns)
+         try TranscriptEcho(store: store).removeDuplicates(in: &tagged, meeting: meeting.id)
++        try secondPass(&tagged, turns:turns, meeting:meeting.id)
+         try VoiceprintRecognition(store: store).label(&tagged, meeting: meeting.id)
+         try TranscriptionRun.check()
+         try JSONEncoder().encode(tagged).write(to: path, options: .atomic)
+@@ -572,7 +682,7 @@
+             MonetaryNormalization.apply(to: &updated)
+             try TranscriptionRun.beginCommit()
+             try saveGlossaryCorrections(updated, for: meeting.id, model: .qwen)
+-            return updated
++            return self.saved(meeting.id, .qwen) ?? updated
+         }
+         var document = try JSONDecoder().decode(TranscriptDocument.self, from: Data(contentsOf: qwenSpeakerPass(meeting.id)))
+         carryPriorEdits(into: &document, meeting: meeting.id)
+@@ -629,6 +739,7 @@
+                 } else {
+                     document.segments[index].speakerID = nil
+                 }
++                document.segments[index].automaticTurn = nil
+                 document.segments[index].speakerOverride = true
+             }
+             if overlaps.contains(where: { old in

@@ -1,0 +1,52 @@
+[package]
+name = "shengji-platform"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shengji-domain = { path = "../domain" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+cpal.workspace = true
+image.workspace = true
+memmap2.workspace = true
+chrono.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_SystemInformation",
+  "Win32_System_Pipes",
+  "Win32_Media_Audio",
+  "Win32_Media_DeviceManager",
+  "Win32_Media_KernelStreaming",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Shell",
+  "Win32_Security_Cryptography",
+  "Win32_Storage_FileSystem",
+  "Win32_System_WinRT",
+  "Win32_Graphics_Imaging",
+  "Media",
+  "Media_Ocr",
+  "Graphics_Imaging",
+  "Storage",
+  "Storage_Streams",
+  "Foundation",
+  "Win32_Globalization"
+] }

@@ -1,0 +1,284 @@
+--- Voiceprints.swift
++++ 74/Voiceprints.swift
+@@ -15,6 +15,9 @@
+         var isOwner: Bool? = nil
+         var sources: [Source]? = nil
+ 
++        var validatedSessions: Int {
++            Set(VoiceprintRecognition.verifiedSamples(samples).map(\.meetingID)).count
++        }
+         var isVerified: Bool { !VoiceprintRecognition.verifiedSamples(samples).isEmpty }
+     }
+ 
+@@ -115,8 +118,14 @@
+         if let source, !(profiles[index].sources ?? []).contains(source) {
+             profiles[index].sources = (profiles[index].sources ?? []) + [source]
+         }
++        // Compare additions against an already trusted identity before admitting
++        // them. A bad group confirmation must not seed a second identity.
++        let trusted = VoiceprintRecognition.verifiedSamples(profiles[index].samples)
+         let otherSamples = profiles.indices.filter { $0 != index }.flatMap { profiles[$0].samples }
+         for var sample in samples {
++            if source != nil && !trusted.isEmpty && !trusted.contains(where: {
++                VoiceprintRecognition.similarity($0.vector, sample.vector) >= ($0.track == sample.track ? 0.60 : 0.65)
++            }) { continue }
+             guard !profiles[index].samples.contains(where: { $0.overlaps(sample) }),
+                   !otherSamples.contains(where: { $0.overlaps(sample) }) else { continue }
+             sample.source = source
+@@ -126,11 +135,18 @@
+         let combined = profiles[index].samples
+         profiles[index].samples = Track.allCases.flatMap { track in
+             let onTrack = combined.filter { $0.track == track }
+-            var counts: [UUID: Int] = [:]
+-            return Array(onTrack.reversed().filter {
+-                counts[$0.meetingID, default: 0] += 1
+-                return counts[$0.meetingID, default: 0] <= 3
+-            }.prefix(24).reversed())
++            var seen = Set<UUID>()
++            let sessions = onTrack.reversed().compactMap { seen.insert($0.meetingID).inserted ? $0.meetingID : nil }
++            let groups = Dictionary(grouping: onTrack, by: \.meetingID)
++            return Array(sessions.reversed().flatMap { id -> [Sample] in
++                let group = groups[id] ?? []
++                guard group.count > 3 else { return group }
++                // A fourth excerpt must not evict an existing, verified pair just by being newer.
++                let verified = VoiceprintRecognition.verifiedSamples(combined).filter {
++                    $0.meetingID == id && $0.track == track
++                }
++                return VoiceprintRecognition.representatives(group, verified: verified)
++            }.suffix(24))
+         }
+         try write(profiles)
+         return profiles[index]
+@@ -158,7 +174,7 @@
+ 
+     let store: RecordingStore
+ 
+-    func clips(for speaker: String, in document: TranscriptDocument, reviewed: Set<Int>? = nil) -> [Clip] {
++    func clips(for speaker: String, in document: TranscriptDocument, reviewed: Set<Int>? = nil, limit: Int = 3) -> [Clip] {
+         let rate = Double(RecordingStore.sampleRate)
+         // Keep overlap checks against the full recording even for single-sentence review.
+         var candidates = document.segments
+@@ -169,34 +185,42 @@
+             }
+         }
+         let usable = candidates.filter {
+-            $0.speakerID == speaker && $0.possibleEcho != true && $0.echoDuplicate != true &&
++            $0.speakerID == speaker && $0.automaticTurn == nil && $0.possibleEcho != true && $0.echoDuplicate != true &&
+                 $0.start.isFinite && $0.end.isFinite && $0.start >= 0 && $0.end <= 48 * 3_600 &&
+                 $0.end - $0.start >= 2.55
+         }
+         return Track.allCases.flatMap { track in
+-            var clips: [Clip] = []
+             let overlapping = document.segments.filter {
+-                $0.track == track && $0.speakerID != speaker || track == .microphone && $0.track == .meeting
+-            }
+-            for segment in usable.filter({ $0.track == track }).sorted(by: {
+-                $0.end - $0.start > $1.end - $1.start
+-            }) {
+-                let start = segment.start + 0.15
+-                let end = segment.end - 0.15
+-                let length = end - start
+-                let ranges = length >= 6
+-                    ? [(start, min(start + 5, start + length / 2)), (max(end - 5, start + length / 2), end)]
+-                    : [(start, end)]
+-                for (first, last) in ranges where clips.count < 3 {
+-                    guard !overlapping.contains(where: { min($0.end, last) - max($0.start, first) >= 0.18 }) else { continue }
+-                    let clip = Clip(track: track, startFrame: Int64(first * rate), endFrame: Int64(last * rate))
+-                    if !clips.contains(where: { $0.startFrame < clip.endFrame && clip.startFrame < $0.endFrame }) {
+-                        clips.append(clip)
+-                    }
+-                }
+-                if clips.count == 3 { break }
+-            }
+-            return clips
++                ($0.track == track && $0.speakerID != speaker) || (track == .microphone && $0.track == .meeting)
++            }
++            // Keep at most one window per utterance in the pool. Do not turn two
++            // halves of one utterance into independent evidence of identity.
++            var pool: [Clip] = []
++            for segment in usable where segment.track == track && segment.echoRestored != true && segment.echoReviewed != true &&
++                segment.priorEditsNeedReview != true {
++                let first = segment.start + 0.15, end = segment.end - 0.15
++                let duration = min(5.0, end - first)
++                for start in [first, end - duration, (first + end - duration) / 2] {
++                    let last = start + duration
++                    guard !overlapping.contains(where: { min($0.end, last) - max($0.start, start) >= 0.18 }) else { continue }
++                    pool.append(Clip(track: track, startFrame: Int64(start * rate), endFrame: Int64(last * rate)))
++                    break
++                }
++            }
++            // Spread the shortlist over the recording. The worker checks clipping,
++            // activity and energy before producing a vector.
++            var chosen: [Clip] = []
++            while chosen.count < limit && !pool.isEmpty {
++                func quality(_ c: Clip) -> Double {
++                    let length = Double(c.endFrame - c.startFrame) / rate
++                    let gap = chosen.map { abs(Double($0.startFrame - c.startFrame)) / rate }.min() ?? 0
++                    return min(length,4.5) + min(gap,90) / 45
++                }
++                guard let next = pool.max(by: { quality($0) < quality($1) }) else { break }
++                chosen.append(next)
++                pool.removeAll { $0.startFrame < next.endFrame && next.startFrame < $0.endFrame }
++            }
++            return chosen
+         }
+     }
+ 
+@@ -218,6 +242,61 @@
+         try extract(clips, meeting: meeting)
+     }
+ 
++    // Prefer clips corroborated by a second session, then by other clips in this
++    // session. Ties preserve existing samples. One isolated utterance cannot verify a name.
++    static func representatives(_ group: [VoiceprintStore.Sample],
++                                verified: [VoiceprintStore.Sample]) -> [VoiceprintStore.Sample] {
++        let ranks = group.enumerated().map { i, sample in
++            let supported = verified.contains { $0.overlaps(sample) }
++            let others = group.indices.filter { $0 != i }.map { similarity(group[$0].vector, sample.vector) }
++            return (index: i, verified: supported, peers: others.filter { $0 >= 0.68 }.count,
++                    strength: others.max() ?? -1)
++        }
++        let best = ranks.sorted {
++            if $0.verified != $1.verified { return $0.verified }
++            if $0.peers != $1.peers { return $0.peers > $1.peers }
++            if $0.strength != $1.strength { return $0.strength > $1.strength }
++            return $0.index < $1.index
++        }
++        return best.prefix(3).map(\.index).sorted().map { group[$0] }
++    }
++
++    // Enrollment from a meeting is stricter than extracting raw vectors for a
++    // task-owner check. Do not train on a lone fragment or two competing voices.
++    static func consistent(_ samples: [VoiceprintStore.Sample]) -> [VoiceprintStore.Sample] {
++        var result: [VoiceprintStore.Sample] = []
++        for track in Track.allCases {
++            let group = samples.filter { $0.track == track }
++            guard group.count >= 2 else { continue }
++            var best: [Int] = []
++            var strongest = -1.0
++            func similar(_ i: Int, _ j: Int) -> Double {
++                guard group[i].meetingID == group[j].meetingID, !group[i].overlaps(group[j]) else { return -1 }
++                return similarity(group[i].vector, group[j].vector)
++            }
++            for i in group.indices {
++                for j in group.indices where j > i {
++                    let pair = similar(i,j)
++                    guard pair >= 0.68 else { continue }
++                    if best.count < 2 || (best.count == 2 && pair > strongest) {
++                        best = [i,j]; strongest = pair
++                    }
++                    for k in group.indices where k > j {
++                        let floor = min(pair, similar(i,k), similar(j,k))
++                        if floor >= 0.68 && (best.count < 3 || floor > strongest) {
++                            best = [i,j,k]; strongest = floor
++                        }
++                    }
++                }
++            }
++            guard !best.isEmpty else { continue }
++            let outliers = group.indices.filter { i in best.allSatisfy { similar(i,$0) < 0.50 } && !best.contains(i) }
++            if outliers.contains(where: { i in outliers.contains { j in j > i && similar(i,j) >= 0.68 } }) { continue }
++            result += best.map { group[$0] }
++        }
++        return result
++    }
++
+     func label(_ document: inout TranscriptDocument, meeting: UUID) throws {
+         let profiles = try VoiceprintStore(store: store).profiles()
+         guard !profiles.isEmpty else { return }
+@@ -236,9 +315,15 @@
+         let extracted = try extract(groups.flatMap(\.0), meeting: meeting)
+         let byClip = Dictionary(grouping: extracted, by: { Clip(track: $0.track, startFrame: $0.startFrame, endFrame: $0.endFrame) })
+         var matches: [(Int, VoiceprintMatch)] = []
+-        for (clips, index) in groups {
+-            let samples = clips.compactMap { byClip[$0]?.first }
+-            if let match = Self.match(samples, profiles: profiles),
++        let samplesByGroup = groups.map { clips, index in
++            (index, clips.compactMap { byClip[$0]?.first })
++        }
++        for (index, samples) in samplesByGroup {
++            let others = samplesByGroup.compactMap { $0.0 == index ? nil : $0.1 }
++            let speakerID = document.speakers[index].id
++            let members = document.segments.filter { $0.speakerID == speakerID }
++            if let match = Self.match(samples, profiles: profiles, otherGroups: others),
++               !members.contains(where: { $0.speakerOverride == true || $0.rejectedVoices?.contains(match.profileID) == true }),
+                !claims.contains(match.name) {
+                 matches.append((index, match))
+             }
+@@ -277,7 +362,8 @@
+         return samples.indices.filter { verified.contains($0) }.map { samples[$0] }
+     }
+ 
+-    static func match(_ evidence: [VoiceprintStore.Sample], profiles: [VoiceprintStore.Profile]) -> VoiceprintMatch? {
++    static func match(_ evidence: [VoiceprintStore.Sample], profiles: [VoiceprintStore.Profile],
++                      otherGroups: [[VoiceprintStore.Sample]] = []) -> VoiceprintMatch? {
+         guard !evidence.isEmpty else { return nil }
+         let queryMeetings = Set(evidence.map(\.meetingID))
+         let ranking = profiles.compactMap { profile -> (profile: VoiceprintStore.Profile, samples: [VoiceprintStore.Sample], strength: Double)? in
+@@ -286,10 +372,30 @@
+             let scores = compare(evidence, with: samples)
+             return (profile, samples, scores.reduce(0, +) / Double(scores.count))
+         }.sorted { $0.strength > $1.strength }
+-        guard let top = ranking.first, top.strength >= 0.66,
+-              (compare(evidence, with: top.samples).min() ?? -1) >= 0.60 else { return nil }
++        guard let top = ranking.first else { return nil }
+         let runnerUp = ranking.dropFirst().first?.strength ?? 0
++        let weakest = compare(evidence, with: top.samples).min() ?? -1
+         guard top.strength - runnerUp >= 0.06 else { return nil }
++        if top.strength < 0.66 || weakest < 0.60 {
++            // Additional evidence is only a review cue. It can never promote a profile
++            // into the automatic branch below or mutate the enrollment archive.
++            guard top.strength >= 0.54, weakest >= 0.50, top.strength - runnerUp >= 0.13,
++                  corroboratedHint(evidence, against: top.samples) else { return nil }
++            // No background comparison in a solo recording. Compare only independent
++            // groups on the same input, never the other side of a dual-track echo.
++            let competing = otherGroups.compactMap { group -> Double? in
++                guard let first = evidence.first, group.count >= 2,
++                      group.allSatisfy({ $0.track == first.track && $0.meetingID == first.meetingID }),
++                      group.indices.contains(where: { i in
++                          group.indices.contains { j in
++                              j > i && !group[i].overlaps(group[j]) && score(group[i], group[j]) >= 0.68
++                          }
++                      }) else { return nil }
++                return compare(group, with: top.samples).reduce(0,+) / Double(group.count)
++            }
++            guard let nextGroup = competing.max(), top.strength - nextGroup >= 0.15 else { return nil }
++            return VoiceprintMatch(profileID: top.profile.id, name: top.profile.name, confidence: .suggested)
++        }
+ 
+         let trustedByMeeting = Dictionary(grouping: verifiedSamples(top.samples), by: \.meetingID)
+         let independentMatches = trustedByMeeting.values.filter { reference in
+@@ -307,7 +413,32 @@
+                                confidence: automatic ? .automatic : .suggested)
+     }
+ 
+-    private static func compare(_ query: [VoiceprintStore.Sample], with samples: [VoiceprintStore.Sample]) -> [Double] {
++    private static func corroboratedHint(_ query: [VoiceprintStore.Sample],
++                                          against refs: [VoiceprintStore.Sample]) -> Bool {
++        // Require two distinct matches. One anomalous reference cannot support both.
++        func pairs(_ samples: [VoiceprintStore.Sample]) -> [(VoiceprintStore.Sample, VoiceprintStore.Sample)] {
++            var result: [(VoiceprintStore.Sample, VoiceprintStore.Sample)] = []
++            for i in samples.indices {
++                for j in samples.indices where i < j {
++                    let a = samples[i], b = samples[j]
++                    if a.meetingID == b.meetingID, a.track == b.track, !a.overlaps(b),
++                       similarity(a.vector, b.vector) >= 0.68 { result.append((a,b)) }
++                }
++            }
++            return result
++        }
++        let inputs = pairs(query)
++        guard !inputs.isEmpty else { return false }
++        for (a,b) in pairs(refs) {
++            for (q,r) in inputs {
++                if (score(q,a) >= 0.50 && score(r,b) >= 0.50) ||
++                   (score(q,b) >= 0.50 && score(r,a) >= 0.50) { return true }
++            }
++        }
++        return false
++    }
++
++    static func compare(_ query: [VoiceprintStore.Sample], with samples: [VoiceprintStore.Sample]) -> [Double] {
+         query.map { clip in samples.map { score(clip, $0) }.max() ?? -1 }
+     }
+ 

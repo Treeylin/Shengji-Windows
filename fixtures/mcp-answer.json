@@ -1,0 +1,11 @@
+{
+ "question": "暖白款样机谁负责寄？哪天寄？",
+ "reply": "许宁负责寄送，周五寄出。  \n[00:12 T5]",
+ "title": "新品设计评审",
+ "model": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+ "tools": [
+  "list_meetings",
+  "get_meeting_summary",
+  "get_meeting_transcript"
+ ]
+}

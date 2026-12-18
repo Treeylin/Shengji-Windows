@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/domain",
+  "crates/store",
+  "crates/platform",
+  "crates/engine",
+  "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "Proprietary"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2"
+parking_lot = "0.12"
+rusqlite = { version = "0.37", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "native-tls", "rustls-tls"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+cpal = "0.15"
+symphonia = { version = "0.5", features = ["all"] }
+base64 = "0.22"
+libloading = "0.8"
+memmap2 = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+windows = { version = "0.62", features = ["Win32_Foundation"] }
+rand = "0.8"
+unicode-segmentation = "1"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = true
+panic = "abort"
+codegen-units = 4

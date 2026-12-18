@@ -1,0 +1,16 @@
+[package]
+name = "shengji-store"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shengji-domain = { path = "../domain" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+parking_lot.workspace = true
+sha2.workspace = true
+hex.workspace = true
+

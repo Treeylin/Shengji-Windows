@@ -1,0 +1,450 @@
+--- 74/TranscriptEcho.swift
++++ 75/TranscriptEcho.swift
+@@ -78,6 +78,14 @@
+             let keepMic = !protected(first) && remoteNames.isEmpty &&
+                 (single && evidence.cleanerMic || sameLine && ownName != nil)
+             if let ownName, !keepMic && remoteNames != [ownName] { continue }
++            // An attenuated microphone or a second voice can push the
++            // linear-path correlation below its detection floor. Never take
++            // an inconclusive echo canceller as proof of single speech.
++            if evidence.delay>=0.24 {
++                let timeError=max(abs(start-rows[first].start),abs(end-rows[last].end))
++                guard analysis.safeReturn(s,delay:evidence.delay,
++                                          uncertain:!exact || timeError>0.24) else {continue}
++            }
+             let ambiguous = clear && ((!exact && evidence.peak < 0.38) || evidence.peak < 0.26 || evidence.energy < 0.55)
+             var clips: [Clip] = []
+             if ambiguous && s.end - s.start >= 2.1 && start >= 0 {
+@@ -122,6 +130,7 @@
+             let earlier = pair.shift > 0 ? i:j
+             let current = document.segments[later]
+             guard !document.segments[earlier].isHiddenEcho, !current.isHiddenEcho,
++                  !document.speakers.contains(where:{$0.id==current.speakerID && $0.voiceMatch?.confidence == .automatic}),
+                   !keep.contains(later),!protected(i),!protected(j),
+                   !named.contains(current.speakerID ?? ""),
+                   current.termReviews.isEmpty,current.amountReviews.isEmpty,
+@@ -140,11 +149,59 @@
+     // A repeated local utterance can return through the conference much later.
+     // The playback canceller alone is not evidence for this direction. Require
+     // two timed transcripts and several neighbouring, independently aligned events.
++// Common speech and exclusive speech are separate questions. Scoring is
++    // for finding a common event only, never for overriding a competing voice.
++    private struct EventProof {
++        let confidence: Double
++        let thirds: Int
++        let timing: Double?
++        let alignedEdges: Bool
++    }
++
++    private static func proof(_ a:TranscriptSegment,_ b:TranscriptSegment,
++                              _ ev:EchoAudio.Match, _ x:[TimedWord], _ y:[TimedWord],
++                              _ audio:EchoAudio) -> EventProof {
++        let one=Array(words(a.text)), two=Array(words(b.text))
++        let edits=one.difference(from:two)
++        var left=Set<Int>(), right=Set<Int>()
++        for edit in edits {
++            switch edit {
++            case let .remove(i,_,_): left.insert(i)
++            case let .insert(i,_,_): right.insert(i)
++            }
++        }
++        func times(_ sentence:[TimedWord],_ text:[Character],_ skip:Set<Int>) -> [Double]? {
++            guard !sentence.isEmpty, sentence.count<=250 else {return nil}
++            var letters=[Character](), starts=[Double]()
++            for t in sentence {
++                guard t.begin_time.isFinite, t.end_time.isFinite, t.begin_time>=0, t.end_time>=t.begin_time else {return nil}
++                let chars=words(t.text)
++                letters.append(contentsOf:chars)
++                starts.append(contentsOf:repeatElement(t.begin_time/1000,count:chars.count))
++            }
++            return text==letters ? starts.indices.filter{!skip.contains($0)}.map{starts[$0]} : nil
++        }
++        var timing:Double?
++        if let p=times(x,one,left),let q=times(y,two,right),p.count==q.count,p.count>=6 {
++            let hits=zip(p,q).filter { abs($0+ev.delay-$1)<=0.12 }.count
++            timing=Double(hits)/Double(p.count)
++        }
++        let thirds=audio.matchingThirds(a,delay:ev.delay)
++        let text=1-Double(edits.count)/Double(max(1,one.count+two.count))
++        let edges=max(abs(a.start+ev.delay-b.start),abs(a.end+ev.delay-b.end))<=0.24
++        let contour=min(1,max(0,Double(ev.energy)))*0.13 + min(1,Double(ev.peak)/0.45)*0.09
++        let timeWeight=timing == nil ? 0.0 : 0.2
++        let total=0.25*text+0.28*Double(thirds)/3+contour+timeWeight*(timing ?? 0)+(edges ? 0.05:0)
++        return EventProof(confidence:total/(0.8+timeWeight),thirds:thirds,timing:timing,alignedEdges:edges)
++    }
++
+     private struct RepeatMatch {
+         let mic: Int
+         let remote: Int
+         let shift: Double
+         let strict: Bool
++        let selfSupported: Bool
++        var checkOverlap = false
+     }
+ 
+     private func repeatedSpeech(_ rows:[TranscriptSegment], meeting:UUID, audio:EchoAudio, forReview:Bool = false) throws -> [RepeatMatch] {
+@@ -170,7 +227,24 @@
+             let text=Self.words(a.text)
+             guard text.count>=10,let p=micWords[Int((a.start*1000).rounded())],p.text==a.text else {continue}
+             while start<remote.count && rows[remote[start]].start<a.start-1.6 {start+=1}
+-            let candidates=remote[start...].prefix{rows[$0].start<=a.start+1.6}.filter {
++            let vicinity=remote[start...].prefix{rows[$0].start<=a.start+1.6}
++            if forReview {
++                // Permit a high-quality partial alignment in the listening
++                // queue. This path never authorizes an automatic fold.
++                let overlaps=vicinity.filter { Self.samePassage(a,rows[$0]) }
++                if overlaps.count==1, let j=overlaps.first,
++                   let q=remoteWords[Int((rows[j].start*1000).rounded())],q.text==rows[j].text,
++                   let ev=audio.align(a), (0.24...1.5).contains(abs(ev.delay)),
++                   ev.energy>=0.55, ev.peak>=0.22 {
++                    let evidence=Self.proof(a,rows[j],ev,p.words ?? [],q.words ?? [],audio)
++                    if evidence.thirds>=2, evidence.confidence>=0.75, (evidence.timing ?? 0)>=0.8 {
++                        matches.append(.init(mic:i,remote:j,shift:ev.delay,strict:false,
++                                             selfSupported:false,checkOverlap:true))
++                        continue
++                    }
++                }
++            }
++            let candidates=vicinity.filter {
+                 let b=rows[$0]
+                 return !b.protectsReview && b.sharedEdge==nil && b.displayText==b.text &&
+                     abs((a.end-a.start)-(b.end-b.start))<=0.25 && Self.words(b.text)==text
+@@ -181,13 +255,8 @@
+                   let ev=audio.align(a), ev.peak>=0.32,ev.energy>=0.78,
+                   (0.24...1.5).contains(abs(ev.delay)),
+                   abs(a.start+ev.delay-b.start)<=0.2, abs(a.end+ev.delay-b.end)<=0.2 else {continue}
+-            func ticks(_ s:QwenTranscription.ResultFile.Sentence) -> [Double] {
+-                (s.words ?? []).flatMap { w in Array(repeating:w.begin_time/1000,count:Self.words(w.text).count) }
+-            }
+-            let u=ticks(p),v=ticks(q)
+-            guard u.count==text.count, v.count==u.count else {continue}
+-            let errors=zip(u,v).map { abs($0 + ev.delay - $1) }.sorted()
+-            guard errors[errors.count*9/10] <= 0.08, (errors.last ?? 1) <= 0.18 else {continue}
++            let proof=Self.proof(a,b,ev,p.words ?? [],q.words ?? [],audio)
++            guard let timing=proof.timing,timing>=0.80,proof.confidence>=0.65 else {continue}
+             // Keep evidence separate from the decision to collapse. Neither track
+             // may contain another concurrent transcription.
+             let competing=rows.indices.contains { k in
+@@ -195,9 +264,12 @@
+                 let c=rows[k],ref=c.track == .microphone ? a:b
+                 return min(c.end,ref.end)-max(c.start,ref.start) > 0.04
+             }
+-            let strict = !competing && ev.energy>=0.85 && ev.peak>=0.35 &&
+-                audio.bidirectionalSupport(a,delay:ev.delay) && audio.noIndependentPeaks(a,delay:ev.delay)
+-            matches.append(.init(mic:i,remote:j,shift:ev.delay,strict:strict))
++            let high = proof.thirds==3 && timing>=0.95 && proof.confidence>=0.93
++            let strict = !forReview && !competing && ev.energy>=0.80 && ev.peak>=0.35 &&
++                proof.thirds>=2 && timing>=0.9 &&
++                audio.bidirectionalSupport(a,delay:ev.delay,corroborated:high) &&
++                audio.noIndependentPeaks(a,delay:ev.delay,returnPath:high && ev.delay>0)
++            matches.append(.init(mic:i,remote:j,shift:ev.delay,strict:strict,selfSupported:high))
+         }
+         let counts=Dictionary(grouping:matches,by:\.remote)
+         return matches.filter { item in
+@@ -211,7 +283,7 @@
+                     counts[x.remote]?.count==1 && abs(x.shift-item.shift)<=0.16 &&
+                     Self.words(rows[x.mic].text) != Self.words(reference.text)
+             }
+-            return nearby.count>=2
++            return item.selfSupported || nearby.count>=2
+         }
+     }
+ 
+@@ -248,7 +320,7 @@
+             guard doc.reviewableTracks(pair.mic,pair.remote,keepMic:keepMic),
+                   Self.samePassage(rows[pair.mic],rows[pair.remote]) else {continue}
+             if let ix = candidates.firstIndex(where: { $0.id==pair.mic }) { candidates.remove(at:ix) }
+-            candidates.append(.init(id:pair.mic,remote:pair.remote,delay:pair.shift,keepMic:keepMic))
++            candidates.append(.init(id:pair.mic,remote:pair.remote,delay:pair.shift,keepMic:keepMic,checkOverlap:pair.checkOverlap))
+         }
+         candidates.sort { $0.id < $1.id }
+         let grouped = Dictionary(grouping:candidates,by:\.remote)
+@@ -574,13 +646,67 @@
+             if power>best { best=power;gain=cross/max(1,yy);lag=i-margin }
+         }
+         if strongDirectOnly && best < 0.80*0.80 { return false }
+-        guard best >= 0.38*0.38 else { return false }
++        let boundary:Double = shift>=12 ? 0.35 : 0.38
++        guard best >= boundary*boundary else { return false }
+         return Self.residualSpeech(x,y,lag:lag,level:gain)
+     }
+ 
+     // Compare only the overlapping acoustic event after both clocks are
+     // aligned. A single high full-utterance score can conceal a quiet reply.
+-    func bidirectionalSupport(_ s:TranscriptSegment,delay:Double) -> Bool {
++// Compare three disjoint portions of the 8 kHz analysis copy. Require a
++    // localized peak near the measured delay, rather than a similar loudness.
++    func matchingThirds(_ segment:TranscriptSegment,delay:Double) -> Int {
++        let start=Int(segment.start*8000),length=Int((segment.end-segment.start)*8000)
++        let shift=Int((delay*8000).rounded()), radius=320
++        guard length>=9600, length<=200000, start>=0, start+shift>=radius else {return 0}
++        func readSamples(_ file:FileHandle,_ position:Int,_ n:Int) throws -> [Float] {
++            try file.seek(toOffset:UInt64(position*12))
++            guard let bytes=try file.read(upToCount:(n+1)*12),bytes.count==(n+1)*12 else {return []}
++            return bytes.withUnsafeBytes { data in
++                let pcm=data.bindMemory(to:Int16.self)
++                var v=[Float](repeating:0,count:n),prev:Float=0
++                for i in 0...n {
++                    var cur:Float=0
++                    for k in 0..<6 {cur+=Float(pcm[6*i+k])}
++                    if i>0 {v[i-1]=(cur-0.97*prev)/6}
++                    prev=cur
++                }
++                return v
++            }
++        }
++        guard let x=try? readSamples(mic,start,length),x.count==length,
++              let y=try? readSamples(remote,start+shift-radius,length+radius*2),y.count==length+radius*2 else {return 0}
++        var offsets=[Int]()
++        let n=min(length/3,8000)
++        for k in 0..<3 {
++            let h=k*(length/3), end=h+length/3
++            var lo=h,power:Double=0
++            // For long utterances use the strongest second of each third.
++            for t in stride(from:h,through:end-n,by:800) {
++                var p:Double=0
++                for i in t..<t+n {p+=Double(x[i]*x[i])}
++                if p>power {lo=t;power=p}
++            }
++            guard power>Double(64*n) else {continue}
++            var corr=[Float](repeating:0,count:radius*2+1)
++            x.withUnsafeBufferPointer { a in
++                y.withUnsafeBufferPointer { b in
++                    vDSP_conv(b.baseAddress!+lo,1,a.baseAddress!+lo,1,&corr,1,vDSP_Length(2*radius+1),vDSP_Length(n))
++                }
++            }
++            var yy=0.0,peak=0.0,idx=0
++            for i in lo..<lo+n {yy+=Double(y[i]*y[i])}
++            for j in 0...radius*2 {
++                if j>0 {let old=y[lo+j-1],new=y[lo+j+n-1];yy+=Double(new*new)-Double(old*old)}
++                let val=Double(corr[j]),r=val*val/max(1,power*yy)
++                if r>peak {peak=r;idx=j}
++            }
++            if peak>=0.24*0.24 {offsets.append(idx)}
++        }
++        return offsets.map { offset in offsets.filter{abs($0-offset)<=160}.count }.max() ?? 0
++    }
++
++    func bidirectionalSupport(_ s:TranscriptSegment,delay:Double,corroborated:Bool=false) -> Bool {
+         let l=Int(s.start*50)-base, r=Int(s.end*50)-base, offset=Int((delay*50).rounded())
+         guard l>=0, r<=a.count,l+offset>=0,r+offset<=b.count,r-l>=100 else {return false}
+         guard !mixedPlayback(l+base,r+base,offset,strongDirectOnly:true) else {return false}
+@@ -617,11 +743,13 @@
+             }
+             return xy/sqrtf(max(0.0001,xx*yy))
+         }
+-        guard support(0,n)>=0.78 else {return false}
++        let total=support(0,n)
++        guard total>=0.78 else {return false}
++        let minimum:Float = corroborated && total>=0.84 ? 0.64 : 0.75
+         // An interruption may last less than a syllable. Test every 240ms
+         // window, not just the average or a few fixed subintervals.
+         for i in 0...(n-12) {
+-            guard support(i,i+12)>=0.75 else {return false}
++            guard support(i,i+12)>=minimum else {return false}
+         }
+         return true
+     }
+@@ -802,13 +930,14 @@
+ private extension TranscriptEcho {
+     // Return delay changes with the meeting connection. Use distinct nearby
+     // utterances; the event being tested must not vote for itself.
+-    struct LocalPair {
++    private struct LocalPair {
+         let mic, remote: Int
+         let lag: Double
+         let anchor: Bool
+-    }
+-
+-    static func consensus(_ item:LocalPair, all:[LocalPair], rows:[TranscriptSegment]) -> Bool {
++        let proof: EventProof
++    }
++
++    private static func consensus(_ item:LocalPair, all:[LocalPair], rows:[TranscriptSegment]) -> Bool {
+         let at = rows[item.mic].start
+         var used = Set([words(rows[item.mic].text)])
+         let near = all.filter { p in
+@@ -866,12 +995,12 @@
+     // Resolve words independently, keeping the full original and all turn IDs.
+     // Only shorten an exact, unique, contiguous passage. Leave enough context
+     // around uncertain words to hear and understand both versions.
+-    static func excerpt(_ item:LocalPair, rows:[TranscriptSegment], x:[Token], y:[Token],
++    private static func excerpt(_ item:LocalPair, rows:[TranscriptSegment], x:[Token], y:[Token],
+                         safe:[Bool]) -> EchoExcerpt? {
+         guard !x.isEmpty,!y.isEmpty,!safe.isEmpty else {return nil}
+         let left=rows[item.mic], right=rows[item.remote]
+         let base=Int(left.start*50)
+-        var best:EchoExcerpt?
++        var best:EchoExcerpt?, shorter:EchoExcerpt?
+         for j in y.indices {
+             let t=y[j]
+             let options=x.indices.filter { x[$0].text==t.text && abs(x[$0].a+item.lag-t.a)<=0.11 }
+@@ -890,19 +1019,21 @@
+                 // Only fold an edge. Joining two unrelated fragments around
+                 // a gap can change meaning even when the missing text matches.
+                 guard t.lo==0 || words(String(right.text.dropFirst(q.hi))).isEmpty,
+-                      letters>=4, q.hi-t.lo>(best.map{$0.end-$0.start} ?? 0),
++                      letters>=4,
+                       words(right.text).count-letters>=3,
+                       String(left.text.prefix(p.hi).dropFirst(x[i].lo))==literal,
+                       left.text.components(separatedBy:literal).count==2,
+                       right.text.components(separatedBy:literal).count==2 else {continue}
+-                best=EchoExcerpt(original:item.mic,start:t.lo,end:q.hi,sourceTime:left.start)
+-            }
+-        }
+-        // Do not turn an uncertain whole sentence into an almost invisible
+-        // second row. Keep at least one third of the words as reading context.
+-        if let span=best {
+-            let length=words(String(right.text.prefix(span.end).dropFirst(span.start))).count
+-            if length*3>words(right.text).count*2 {return nil}
++                let part=EchoExcerpt(original:item.mic,start:t.lo,end:q.hi,sourceTime:left.start)
++                if part.end-part.start>(best.map{$0.end-$0.start} ?? 0) {best=part}
++                if letters*2<=words(right.text).count && part.end-part.start>(shorter.map{$0.end-$0.start} ?? 0) {
++                    shorter=part
++                }
++            }
++        }
++        if let chosen=best {
++            let n=words(String(right.text.prefix(chosen.end).dropFirst(chosen.start))).count
++            if n*3>words(right.text).count*2 {return shorter}
+         }
+         return best
+     }
+@@ -945,18 +1076,25 @@
+                   (0.24...1.5).contains(ev.delay), ev.energy>=0.71,ev.peak>=0.25 else { continue }
+             let b=rows[j]
+             guard abs(a.start+ev.delay-b.start)<=0.32,abs(a.end+ev.delay-b.end)<=0.32 else {continue}
++            let x=micWords[Int((a.start*1000).rounded())] ?? []
++            let y=remoteWords[Int((b.start*1000).rounded())] ?? []
++            let proof=Self.proof(a,b,ev,x,y,audio)
+             let exact=source==Self.words(b.text)
+             let anchor=(exact && ev.energy>=0.80 && ev.peak>=0.32) ||
+                 (source.count>=14 && ev.energy>=0.86 && ev.peak>=0.37)
+-            matches.append(LocalPair(mic:i,remote:j,lag:ev.delay,anchor:anchor))
++            matches.append(LocalPair(mic:i,remote:j,lag:ev.delay,anchor:anchor,proof:proof))
+         }
+         let count=Dictionary(grouping:matches,by:\.remote)
+         let pairs=matches.filter{count[$0.remote]?.count==1}
+         for pair in pairs {
+             try TranscriptionRun.check()
+             let i=pair.mic,j=pair.remote,a=rows[i],b=rows[j]
++            let proof=pair.proof
++            let consensus=Self.consensus(pair,all:pairs,rows:rows)
++            let confidence=proof.confidence+(consensus ? 0.09:0)
+             guard !kept.contains(j),!fixed.contains(b.speakerID ?? ""),b.automaticTurn==nil,
+-                  Self.consensus(pair,all:pairs,rows:rows) else {continue}
++                  proof.thirds>=2,confidence>=0.87,proof.alignedEdges,
++                  (proof.timing ?? 1)>=0.85 else {continue}
+             guard !rows.indices.contains(where:{ k in
+                 if k==i || k==j {return false}
+                 let c=rows[k],t=c.track == .microphone ? a:b
+@@ -968,10 +1106,10 @@
+             let yy=Self.tokens(b,raw:remoteWords[Int((b.start*1000).rounded())] ?? [])
+             if let part=Self.excerpt(pair,rows:rows,x:xx,y:yy,safe:mask) {
+                 doc.segments[j].echoExcerpt=part
+-            } else if xx.isEmpty && yy.isEmpty && pair.anchor &&
++            } else if xx.isEmpty && yy.isEmpty && pair.anchor && consensus &&
+                         a.text==b.text && ev.energy>=0.9 && abs(a.start+pair.lag-b.start)<0.08 &&
+                         abs(a.end+pair.lag-b.end)<0.08 && !mask.contains(false) &&
+-                        audio.bidirectionalSupport(a,delay:pair.lag) {
++                        audio.bidirectionalSupport(a,delay:pair.lag) && audio.noIndependentPeaks(a,delay:pair.lag) {
+                 // A local transcript has no word boundaries. Never infer a cut.
+                 doc.segments[i].pairedIndex=j
+                 doc.segments[j].possibleEcho=true
+@@ -984,7 +1122,7 @@
+ private extension EchoAudio {
+     // Look for narrow spectral peaks present on only one input. Broadband
+     // energy can be dominated by a shared voice while a second person speaks.
+-    func isolatedPeaks(_ start:Int,_ length:Int,_ shift:Int) -> [Float]? {
++    func isolatedPeaks(_ start:Int,_ length:Int,_ shift:Int,returnPath:Bool=false,scanPhrases:Bool=false) -> [Float]? {
+         guard start>=0,start+shift>=0,length>=12,length<=1201,
+               let transform=vDSP_create_fftsetup(10,FFTRadix(kFFTRadix2)) else {return nil}
+         defer {vDSP_destroy_fftsetup(transform)}
+@@ -1025,24 +1163,73 @@
+             } catch {return nil}
+         }
+         guard let x=bands(mic,start),let y=bands(remote,start+shift) else {return nil}
++        var sustained=0
+         var excess=[Float]()
+         for i in 0..<count {
+-            var l:Float=0,r:Float=0
++            var l:Float=0,r:Float=0,weakLeft:Float=0,weakRight:Float=0
+             for j in 0..<bins {
+                 let k=i*bins+j, prev=max(i-1,0)*bins+j,next=min(i+1,count-1)*bins+j
+                 let u=max(0,x[k]-6*max(y[k],y[prev],y[next]))
+                 let v=max(0,y[k]-6*max(x[k],x[prev],x[next]))
+                 l+=u*u; r+=v*v
+-            }
++                if scanPhrases {
++                    let s=max(0,x[k]-3*max(y[k],y[prev],y[next]))
++                    let t=max(0,y[k]-3*max(x[k],x[prev],x[next]))
++                    weakLeft+=s*s;weakRight+=t*t
++                }
++            }
++            // When the microphone is retained, a short isolated impact on
++            // it is less risky than even a weak extra voice in the later track.
++            if returnPath && sqrtf(r/Float(bins))>=0.05 {return nil}
++            // A quiet but sustained difference can remain below the
++            // peak detector. Protect the entire run, including the lead-in.
++            sustained = max(weakLeft,weakRight) > 0.01*Float(bins) ? sustained+1 : 0
+             excess.append(sqrtf(max(l,r)/Float(bins)))
++            if sustained>=5 {
++                for t in (i-4)...i {excess[t]=max(1,excess[t])}
++            }
+         }
+         return excess
+     }
+ 
+-    func noIndependentPeaks(_ s:TranscriptSegment,delay:Double) -> Bool {
++    func safeReturn(_ s:TranscriptSegment,delay:Double,uncertain:Bool) -> Bool {
++        let first=Int(s.start*50), frames=Int(s.end*50)-first
++        guard let peaks=isolatedPeaks(first,frames,Int((delay*50).rounded())) else {return false}
++        let limit:Float=uncertain ? 0.20 : 0.30
++        var peak:Float=0, short:Float=0, long:Float=0, span:Float=0
++        var active=0,loud=0,maxActive=0,maxLoud=0
++        // A single transient can be loud but has low occupancy. Never make
++        // this exception for sustained energy, or for a noisy speech bed.
++        for i in peaks.indices {
++            let v=peaks[i]
++            short+=v;long+=v
++            active+=v>0.12 ? 1:0
++            loud+=v>0.18 ? 1:0
++            if i>=5 {short-=peaks[i-5]}
++            if i>=10 {
++                active-=peaks[i-10]>0.12 ? 1:0
++                loud-=peaks[i-10]>0.18 ? 1:0
++            }
++            if i>=20 {long-=peaks[i-20]}
++            peak=max(peak,short/5);span=max(span,long/20)
++            maxActive=max(maxActive,active);maxLoud=max(maxLoud,loud)
++        }
++        if peak<limit {return true}
++        // A boundary mismatch can put another person's short turn inside
++        // this one. A low duty cycle alone cannot authorize folding it.
++        guard !uncertain,peaks.count>=40,peak<0.70,span<0.40 else {return false}
++        if maxActive<7 || maxLoud<4 {return true}
++        return maxLoud<6 && peaks.sorted()[peaks.count/2]<0.04
++    }
++
++    func noIndependentPeaks(_ s:TranscriptSegment,delay:Double,returnPath:Bool=false) -> Bool {
+         let start=Int(s.start*50), n=Int(s.end*50)-start
+-        guard let peaks=isolatedPeaks(start,n,Int((delay*50).rounded())) else {return false}
+-        return peaks.allSatisfy{$0<0.14}
++        guard let peaks=isolatedPeaks(start,n,Int((delay*50).rounded()),returnPath:returnPath) else {return false}
++        guard returnPath else {return peaks.allSatisfy{$0<0.14}}
++        // Check both the instantaneous residual and its persistence over 80 ms.
++        guard peaks.allSatisfy({$0<0.24}) else {return false}
++        for k in 0...(peaks.count-4) where peaks[k..<k+4].reduce(0,+)>=0.40 {return false}
++        return true
+     }
+ 
+     func localSupport(_ s:TranscriptSegment,delay:Double) -> [Bool]? {
+@@ -1050,7 +1237,7 @@
+         let l=first-base,offset=Int((delay*50).rounded())
+         guard l>=0,l+offset>=0,n>=80,l+n<=a.count,l+n+offset<=b.count,
+               !mixedPlayback(first,first+n,offset,strongDirectOnly:true),
+-              let peaks=isolatedPeaks(first,n,offset) else {return nil}
++              let peaks=isolatedPeaks(first,n,offset,scanPhrases:true) else {return nil}
+         let x=Array(a[l..<(l+n)]), y=Array(b[(l+offset)..<(l+offset+n)])
+         func norm(_ seq:[Frame])->[SIMD16<Float>] {
+             let mean=seq.reduce(SIMD16<Float>.zero) { $0+$1.bands }/Float(n)

@@ -1,0 +1,8 @@
+ALTER TABLE minutes ADD COLUMN summary_text TEXT;
+ALTER TABLE minutes ADD COLUMN template_name TEXT;
+ALTER TABLE assets ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE jobs ADD COLUMN dedupe_key TEXT;
+ALTER TABLE checkpoints ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS job_results(job_id TEXT PRIMARY KEY, result_json TEXT NOT NULL, created_at TEXT NOT NULL);
+PRAGMA user_version=3;
+

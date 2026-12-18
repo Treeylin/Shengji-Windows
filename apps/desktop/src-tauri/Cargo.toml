@@ -1,0 +1,27 @@
+[package]
+name = "shengji"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+qa = []
+
+[[bin]]
+name = "shengji"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2.8.1"
+serde.workspace = true
+serde_json.workspace = true
+shengji-domain = { path = "../../../crates/domain" }
+shengji-engine = { path = "../../../crates/engine" }
+shengji-platform = { path = "../../../crates/platform" }
+shengji-store = { path = "../../../crates/store" }
+chrono.workspace = true

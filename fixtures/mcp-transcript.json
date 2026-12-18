@@ -1,0 +1,90 @@
+[
+ {
+  "text": "先看一下音箱的三款配色。",
+  "end_seconds": 2.25,
+  "speaker_id": "a",
+  "seconds": 0,
+  "index": 0,
+  "possible_echo": false,
+  "reference": "[00:00 T1]",
+  "speaker": "林晨",
+  "track": "meeting"
+ },
+ {
+  "seconds": 2.45,
+  "track": "microphone",
+  "speaker_id": "b",
+  "possible_echo": false,
+  "reference": "[00:02 T2]",
+  "end_seconds": 4.4,
+  "speaker": "许宁",
+  "text": "中间这款，看着更柔和。",
+  "index": 1
+ },
+ {
+  "end_seconds": 7.36,
+  "track": "meeting",
+  "reference": "[00:05 T3]",
+  "index": 2,
+  "seconds": 5,
+  "text": "外壳就用这款暖白色。",
+  "speaker": "林晨",
+  "possible_echo": false,
+  "speaker_id": "a"
+ },
+ {
+  "end_seconds": 11.34,
+  "speaker_id": "a",
+  "speaker": "林晨",
+  "text": "夜间模式下，指示灯亮度降低一半。",
+  "track": "meeting",
+  "reference": "[00:08 T4]",
+  "index": 3,
+  "seconds": 8,
+  "possible_echo": false
+ },
+ {
+  "end_seconds": 14.9,
+  "possible_echo": false,
+  "speaker": "林晨",
+  "track": "meeting",
+  "speaker_id": "a",
+  "text": "这批样机，许宁负责，周五寄出。",
+  "index": 4,
+  "seconds": 12,
+  "reference": "[00:12 T5]"
+ },
+ {
+  "speaker_id": "b",
+  "reference": "[00:15 T6]",
+  "end_seconds": 17.4,
+  "possible_echo": false,
+  "track": "microphone",
+  "speaker": "许宁",
+  "index": 5,
+  "text": "好，我先确认一下地址。",
+  "seconds": 15.4
+ },
+ {
+  "possible_echo": false,
+  "speaker": "林晨",
+  "end_seconds": 20.4,
+  "text": "好，外壳就定暖白色。",
+  "track": "meeting",
+  "index": 6,
+  "reference": "[00:18 T7]",
+  "seconds": 18.4,
+  "speaker_id": "a"
+ },
+ {
+  "seconds": 21,
+  "speaker_id": "a",
+  "speaker": "林晨",
+  "index": 7,
+  "end_seconds": 23.92,
+  "track": "meeting",
+  "possible_echo": false,
+  "reference": "[00:21 T8]",
+  "text": "大家一致同意，夜间亮度降低一半。"
+ }
+]
